@@ -5,15 +5,43 @@ import { AuthService } from '../core/auth.service';
 import type { Registro } from '../core/modelos';
 import { diasHasta, fechaLarga, hoy, moneda, nombreCompleto, primerDiaMes, proximoCumpleanos, textoDias, ultimoDiaMes } from '../core/utilidades';
 import { TIPO_EVENTO } from '../modulos.config';
+import { ResumenFinanzasTarjeta } from '../shared/resumen-finanzas';
 
 @Component({
   selector: 'app-inicio',
-  imports: [RouterLink],
+  imports: [RouterLink, ResumenFinanzasTarjeta],
+  styles: `
+    .aviso-tareas {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 2px 0 4px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #fff7e6;
+      color: #8a5300;
+      font-weight: 600;
+      font-size: 0.9rem;
+      text-decoration: none;
+      .icono {
+        font-size: 18px;
+      }
+    }
+  `,
   template: `
     <div class="pagina">
       <div class="pagina-encabezado">
         <div>
           <h1>Hola, {{ primerNombre() }} 👋</h1>
+          @if (tareasPendientes()) {
+            <a class="aviso-tareas" routerLink="/tareas">
+              <span class="icono">notifications_active</span>
+              {{ tareasPendientes() === 1 ? 'Tienes 1 tarea pendiente' : 'Tienes ' + tareasPendientes() + ' tareas pendientes' }}
+              @if (tareasVencidas()) {
+                <span class="insignia rojo">{{ tareasVencidas() }} vencida(s)</span>
+              }
+            </a>
+          }
           <p>{{ fechaHoy }}</p>
         </div>
         <div class="acciones">
@@ -55,6 +83,12 @@ import { TIPO_EVENTO } from '../modulos.config';
             </div>
           }
         </div>
+
+        @if (auth.puede('tesoreria')) {
+          <div class="mb">
+            <app-resumen-finanzas />
+          </div>
+        }
 
         @if (avisosPago().length) {
           <section class="tarjeta mb avisos" style="--modulo: var(--c-tesoreria)">
@@ -158,6 +192,9 @@ export class Inicio {
   readonly fecha = fechaLarga;
   readonly nombre = nombreCompleto;
 
+  /** Aviso "Tienes N tareas pendientes" debajo del saludo. */
+  readonly tareasPendientes = computed(() => this.auth.tareas()?.pendientes ?? 0);
+  readonly tareasVencidas = computed(() => this.auth.tareas()?.vencidas ?? 0);
   readonly primerNombre = computed(() => this.auth.usuario()?.nombre.split(' ')[0] ?? '');
   readonly miembros = computed(() => this.personas().filter((p) => p['tipo'] === 'miembro').length);
   readonly visitantes = computed(() => this.personas().filter((p) => p['tipo'] === 'visitante').length);

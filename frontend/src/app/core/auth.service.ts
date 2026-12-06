@@ -6,6 +6,13 @@ import { environment } from '../../environments/environment';
 import type { Sesion, Usuario } from './modelos';
 import type { Acceso } from './permisos';
 
+export interface ResumenTareas {
+  pendientes: number;
+  porHacer: number;
+  enProgreso: number;
+  vencidas: number;
+}
+
 const CLAVE_TOKEN = 'iglesia.token';
 const CLAVE_USUARIO = 'iglesia.usuario';
 
@@ -43,10 +50,28 @@ export class AuthService {
   readonly rolTexto = computed(() => (this.esAdmin() ? 'Administrador' : this.usuario()?.categoria || 'Usuario'));
 
   /** ¿Puede hacer esto? Los permisos los configura el admin a cada usuario (el backend vuelve a comprobarlo siempre). */
-  puede(acceso: Acceso): boolean {
+  puede(acceso: Acceso | Acceso[]): boolean {
     const u = this.usuario();
     if (!u) return false;
-    return acceso === 'todos' || u.rol === 'admin' || !!u.permisos?.includes(acceso);
+    const lista = Array.isArray(acceso) ? acceso : [acceso];
+    return lista.some((a) => a === 'todos' || u.rol === 'admin' || !!u.permisos?.includes(a));
+  }
+
+  /** Tareas asignadas sin concluir: "Tienes 2 tareas pendientes" debajo del nombre. */
+  readonly tareas = signal<ResumenTareas | null>(null);
+
+  async cargarTareas() {
+    try {
+      this.tareas.set(await firstValueFrom(this.http.get<ResumenTareas>(`${environment.apiUrl}/tareas/resumen`)));
+    } catch {
+      /* sin conexión: no se muestra el aviso */
+    }
+  }
+
+  /** Cierra la sesión en todos los dispositivos (incluido este). */
+  async cerrarSesiones() {
+    await firstValueFrom(this.http.post(`${this.url}/cerrar-sesiones`, {}));
+    this.logout();
   }
 
   /** Actualiza categoría, permisos e iglesia en el hogar desde el servidor (por si el admin los cambió). */
@@ -114,8 +139,16 @@ export class AuthService {
 
   async cambiarPassword(actual: string, nueva: string): Promise<string> {
     const r = await firstValueFrom(
-      this.http.post<{ mensaje: string }>(`${this.url}/cambiar-password`, { actual, nueva }),
+      this.http.post<{ mensaje: string; token?: string }>(`${this.url}/cambiar-password`, { actual, nueva }),
     );
+    // Las demás sesiones se cerraron; este dispositivo sigue con el token nuevo.
+    if (r.token) {
+      try {
+        localStorage.setItem(CLAVE_TOKEN, r.token);
+      } catch {
+        /* almacenamiento no disponible */
+      }
+    }
     return r.mensaje;
   }
 
@@ -127,6 +160,7 @@ export class AuthService {
       /* almacenamiento no disponible */
     }
     this.usuario.set(null);
+    this.tareas.set(null);
     if (redirigir) this.router.navigate(['/login']);
   }
 

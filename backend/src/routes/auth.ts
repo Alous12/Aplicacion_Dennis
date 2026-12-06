@@ -2,12 +2,15 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
+import { auditar } from '../lib/auditoria';
 import { firmarToken, requiereAuth, type Rol } from '../lib/auth';
 import { HttpError } from '../lib/errores';
 import { db, firebaseAuth } from '../lib/firebase';
 import { contextoDe } from '../lib/permisos';
 
 export const auth = Router();
+// Hash de una contraseña cualquiera, para comparar cuando el correo no existe.
+const HASH_FALSO = bcrypt.hashSync('contraseña-que-no-existe', 10);
 const usuarios = db.collection('usuarios');
 
 /** El id del documento del usuario es su email en minúsculas (garantiza unicidad). */
@@ -22,7 +25,14 @@ interface UsuarioDoc {
   proveedores?: string[];
   celulaId?: string;
   categoriaId?: string;
+  sesionVersion?: number;
+  intentosFallidos?: number;
+  bloqueadoHasta?: number; // milisegundos (Date.now())
 }
+
+/** Protección contra adivinar contraseñas: tras 5 intentos fallidos la cuenta se bloquea 15 minutos. */
+const MAX_INTENTOS = 5;
+const MINUTOS_BLOQUEO = 15;
 
 /**
  * Datos del usuario para el frontend: iglesia en el hogar, categoría y permisos.
@@ -47,7 +57,7 @@ async function respuestaSesion(id: string, u: UsuarioDoc) {
     throw new HttpError(403, 'Tu cuenta está pendiente de aprobación por un administrador.');
   }
   if (u.estado !== 'activo') throw new HttpError(403, 'Tu cuenta está desactivada.');
-  const token = firmarToken({ sub: id, email: u.email, nombre: u.nombre, rol: u.rol });
+  const token = firmarToken({ sub: id, email: u.email, nombre: u.nombre, rol: u.rol, v: u.sesionVersion ?? 0 });
   return { token, usuario: await perfil(id, u) };
 }
 
@@ -57,15 +67,29 @@ auth.post('/login', async (req, res) => {
   const id = idDe(email);
   const doc = await usuarios.doc(id).get();
   const u = doc.data() as UsuarioDoc | undefined;
-  if (!u) throw new HttpError(401, 'Correo o contraseña incorrectos');
+  if (!u) {
+    await bcrypt.compare(password, HASH_FALSO); // mismo tiempo de respuesta exista o no la cuenta
+    throw new HttpError(401, 'Correo o contraseña incorrectos');
+  }
+  const restante = (u.bloqueadoHasta ?? 0) - Date.now();
+  if (restante > 0) {
+    throw new HttpError(429, `Demasiados intentos fallidos. Intenta de nuevo en ${Math.ceil(restante / 60_000)} minuto(s).`);
+  }
   if (!u.passwordHash) {
     throw new HttpError(401, 'Esta cuenta no tiene contraseña. Ingresa con Google.');
   }
   if (!(await bcrypt.compare(password, u.passwordHash))) {
+    const intentos = (u.intentosFallidos ?? 0) + 1;
+    if (intentos >= MAX_INTENTOS) {
+      await usuarios.doc(id).update({ intentosFallidos: 0, bloqueadoHasta: Date.now() + MINUTOS_BLOQUEO * 60_000 });
+      await auditar(req, 'cuenta_bloqueada', { usuario: id, descripcion: `${MAX_INTENTOS} contraseñas incorrectas seguidas` });
+      throw new HttpError(429, `Demasiados intentos fallidos. Tu cuenta quedó bloqueada ${MINUTOS_BLOQUEO} minutos.`);
+    }
+    await usuarios.doc(id).update({ intentosFallidos: intentos });
     throw new HttpError(401, 'Correo o contraseña incorrectos');
   }
   const sesion = await respuestaSesion(id, u);
-  await usuarios.doc(id).update({ ultimoAcceso: FieldValue.serverTimestamp() });
+  await usuarios.doc(id).update({ ultimoAcceso: FieldValue.serverTimestamp(), intentosFallidos: 0, bloqueadoHasta: 0 });
   res.json(sesion);
 });
 
@@ -150,9 +174,22 @@ auth.post('/cambiar-password', requiereAuth, async (req, res) => {
   if (u.passwordHash && !(await bcrypt.compare(actual, u.passwordHash))) {
     throw new HttpError(400, 'La contraseña actual no es correcta');
   }
+  // Sube la versión de sesión: se cierran las sesiones abiertas en otros dispositivos.
+  const v = (u.sesionVersion ?? 0) + 1;
   await ref.update({
     passwordHash: await bcrypt.hash(nueva, 10),
     proveedores: FieldValue.arrayUnion('password'),
+    sesionVersion: v,
   });
-  res.json({ mensaje: 'Contraseña actualizada' });
+  await auditar(req, 'cambiar_password', { coleccion: 'usuarios', docId: ref.id });
+  // Este dispositivo recibe un token nuevo para no tener que volver a ingresar.
+  const token = firmarToken({ sub: ref.id, email: u.email, nombre: u.nombre, rol: u.rol, v });
+  res.json({ mensaje: 'Contraseña actualizada. Se cerró la sesión en tus otros dispositivos.', token });
+});
+
+// ───────── Cerrar sesión en todos los dispositivos (por si perdió el celular o usó una computadora ajena) ─────────
+auth.post('/cerrar-sesiones', requiereAuth, async (req, res) => {
+  await usuarios.doc(req.usuario!.sub).update({ sesionVersion: FieldValue.increment(1) });
+  await auditar(req, 'cerrar_sesiones', { coleccion: 'usuarios', docId: req.usuario!.sub });
+  res.json({ mensaje: 'Se cerró la sesión en todos los dispositivos' });
 });

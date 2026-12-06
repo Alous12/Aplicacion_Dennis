@@ -27,7 +27,7 @@ import type { Campo } from './crud.config';
               }
               @case ('select') {
                 <select [id]="'f-' + c.clave" [name]="c.clave" [(ngModel)]="modelo()[c.clave]" [required]="!!c.requerido">
-                  @for (o of c.opciones; track o.valor) {
+                  @for (o of opcionesDe(c); track o.valor) {
                     <option [value]="o.valor">{{ o.etiqueta }}</option>
                   }
                 </select>
@@ -74,7 +74,13 @@ import type { Campo } from './crud.config';
 export class FormularioCampos {
   readonly campos = input.required<Campo[]>();
   readonly modelo = input.required<Record<string, any>>();
-  readonly relaciones = input<Record<string, Registro[]>>({});
+  readonly relaciones = input<Partial<Record<string, Registro[]>>>({});
+
+  /** Opciones fijas más las de otra colección (p. ej. orígenes de ingreso agregados por tesorería). */
+  opcionesDe(c: Campo) {
+    const extra = c.opcionesDesde ? (this.relaciones()[c.opcionesDesde] ?? []).filter((r) => r['activo'] !== false || r.id === this.modelo()[c.clave]) : [];
+    return [...(c.opciones ?? []), ...extra.map((r) => ({ valor: r.id, etiqueta: nombreCompleto(r) }))];
+  }
 
   camposVisibles() {
     const m = this.modelo();

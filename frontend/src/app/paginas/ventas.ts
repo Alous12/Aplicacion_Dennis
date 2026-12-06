@@ -15,6 +15,14 @@ interface ConfigVentas {
   qrDescripcion: string;
 }
 
+interface Calculo {
+  costoTotal: number;
+  porciones: number;
+  ganancia: number;
+  precio: number;
+  precioManual: boolean;
+}
+
 type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
 
 @Component({
@@ -26,14 +34,17 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
       <div class="pagina-encabezado no-imprimir">
         <div>
           <h1><span class="icono">point_of_sale</span>Ventas</h1>
-          <p>Registra ventas con pago por QR o en efectivo. El precio es el registrado en cada producto.</p>
+          <p>Toca los productos para agregarlos (puedes vender varios a la vez). El precio es el registrado en cada producto.</p>
         </div>
-        @if (auth.puede('ventas')) {
-          <div class="acciones">
+        <div class="acciones">
+          <a class="btn" routerLink="/ventas/pedidos"><span class="icono">assignment</span> Pedidos anticipados</a>
+          @if (auth.puede('ventas')) {
+            <button class="btn" type="button" (click)="abrirStock()"><span class="icono">inventory</span> Registro inicial</button>
+            <button class="btn" type="button" (click)="abrirCalculadora()"><span class="icono">calculate</span> Calcular precio</button>
             <a class="btn" routerLink="/ventas/productos"><span class="icono">sell</span> Productos</a>
             <button class="btn" type="button" (click)="abrirConfigQR()"><span class="icono">qr_code_2</span> Configurar QR</button>
-          </div>
-        }
+          }
+        </div>
       </div>
 
       <div class="distribucion">
@@ -42,13 +53,22 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
           <div class="tarjeta-titulo"><span class="icono">add_shopping_cart</span> Nueva venta</div>
           <form #f="ngForm" (ngSubmit)="registrar(f.invalid)" class="formulario">
             <div class="campo completo">
-              <label for="producto" class="requerido">Producto</label>
-              <select id="producto" name="productoId" [ngModel]="venta.productoId" (ngModelChange)="elegirProducto($event)" required>
-                <option value="" disabled>Elige un producto…</option>
+              <label>Productos <span class="texto-2 pequeno">(toca para agregar)</span></label>
+              <div class="catalogo">
                 @for (p of productos(); track p.id) {
-                  <option [value]="p.id">{{ p['nombre'] }} — {{ moneda(p['precio']) }}</option>
+                  @let quedan = restantes(p);
+                  <button type="button" class="producto-boton" (click)="agregar(p)" [disabled]="quedan !== null && quedan <= enCarrito(p.id)">
+                    <span class="nombre">{{ p['nombre'] }}</span>
+                    <span class="precio">{{ moneda(p['precio']) }}</span>
+                    @if (quedan !== null) {
+                      <span class="quedan" [class.rojo-texto]="quedan - enCarrito(p.id) <= 0">Quedan {{ quedan - enCarrito(p.id) }}</span>
+                    }
+                    @if (enCarrito(p.id)) {
+                      <span class="contador">{{ enCarrito(p.id) }}</span>
+                    }
+                  </button>
                 }
-              </select>
+              </div>
               @if (!productos().length) {
                 <span class="ayuda">
                   No hay productos registrados.
@@ -60,16 +80,23 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
                 </span>
               }
             </div>
-            <div class="campo">
-              <label for="cantidad" class="requerido">Cantidad</label>
-              <input id="cantidad" name="cantidad" type="number" inputmode="numeric" min="1" step="1" [(ngModel)]="venta.cantidad" required />
-            </div>
-            <div class="campo">
-              <label>Precio unitario</label>
-              <div class="control cambio" title="El precio se toma del producto registrado y no se puede cambiar">
-                <span class="icono pequeno-icono">lock</span>{{ venta.precioUnitario ? moneda(venta.precioUnitario) : '—' }}
-              </div>
-            </div>
+            @if (carrito().length) {
+              <ul class="carrito completo">
+                @for (it of carrito(); track it.productoId) {
+                  <li>
+                    <span class="nombre">{{ it.nombre }}<br /><span class="texto-2 pequeno"><span class="icono candado" title="Precio fijo">lock</span>{{ moneda(it.precio) }} c/u</span></span>
+                    <span class="cantidad">
+                      <button type="button" class="btn btn-icono" (click)="cambiarCantidad(it.productoId, -1)" aria-label="Quitar uno"><span class="icono">remove</span></button>
+                      <input type="number" min="1" inputmode="numeric" [name]="'cant-' + it.productoId" [ngModel]="it.cantidad" (ngModelChange)="fijarCantidad(it.productoId, $event)" aria-label="Cantidad" />
+                      <button type="button" class="btn btn-icono" (click)="cambiarCantidad(it.productoId, 1)" aria-label="Agregar uno"><span class="icono">add</span></button>
+                    </span>
+                    <strong class="subtotal">{{ moneda(it.precio * it.cantidad) }}</strong>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="texto-2 pequeno completo" style="margin: 0">Aún no agregaste productos.</p>
+            }
 
             <div class="total completo">
               <span>Total a cobrar</span>
@@ -167,6 +194,36 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
             }
           </div>
 
+          @if (puedeCuadre() && balance().length) {
+            <div class="tarjeta mb">
+              <div class="tarjeta-titulo"><span class="icono">inventory</span> Balance desde el registro inicial</div>
+              <div class="tabla-contenedor">
+                <table class="tabla">
+                  <thead>
+                    <tr><th>Producto</th><th class="num">Inicial</th><th class="num">Vendidos</th><th class="num">Quedan</th><th class="num">Monto vendido</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (b of balance(); track b.id) {
+                      <tr>
+                        <td class="principal" data-label="Producto">{{ b.nombre }}</td>
+                        <td class="num" data-label="Inicial">{{ b.inicial }}</td>
+                        <td class="num" data-label="Vendidos">{{ b.vendidos }}</td>
+                        <td class="num negrita" data-label="Quedan" [class.rojo-texto]="b.quedan <= 0">{{ b.quedan }}</td>
+                        <td class="num" data-label="Monto vendido">{{ moneda(b.monto) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td data-label="Total vendido" colspan="4">Total vendido</td>
+                      <td class="num" data-label="Monto">{{ moneda(totalBalance()) }}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          }
+
           <div class="estadisticas">
             <div class="estadistica"><div class="etiqueta">Total</div><div class="valor">{{ moneda(totales().total) }}</div></div>
             <div class="estadistica"><div class="etiqueta">Por QR</div><div class="valor">{{ moneda(totales().qr) }}</div></div>
@@ -197,7 +254,12 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
                 <tbody>
                   @for (v of filtradas(); track v.id) {
                     <tr>
-                      <td class="principal" data-label="Producto">{{ v['producto'] }}</td>
+                      <td class="principal" data-label="Producto">
+                        {{ v['producto'] }}
+                        @if (v['pedidoId']) {
+                          <span class="insignia morado">Pedido</span>
+                        }
+                      </td>
                       <td class="num" data-label="Cantidad">{{ v['cantidad'] }} × {{ moneda(v['precioUnitario']) }}</td>
                       <td class="num negrita" data-label="Total">{{ moneda(v['total']) }}</td>
                       <td data-label="Pago">
@@ -270,6 +332,75 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
         <small>Toca para cerrar</small>
       </div>
     }
+
+    <!-- Registro inicial de productos -->
+    <app-modal [abierto]="modalStock()" titulo="Registro inicial de productos" (cerrar)="modalStock.set(false)">
+      <p class="texto-2 pequeno" style="margin-top: 0">
+        Anota cuántas unidades hay de cada producto al empezar (p. ej. 80 platos). Así sabrás cuánto se vendió y cuánto queda, y el balance sale solo.
+        Deja 0 en los que no quieras controlar.
+      </p>
+      <ul class="lista-simple">
+        @for (p of stockBorrador; track p.id) {
+          <li>
+            <span>{{ p.nombre }} @if (p.vendidos) {<span class="texto-2 pequeno">· vendidos {{ p.vendidos }}</span>}</span>
+            <input class="control stock-input" type="number" min="0" inputmode="numeric" [(ngModel)]="p.stockInicial" [attr.aria-label]="'Cantidad inicial de ' + p.nombre" />
+          </li>
+        }
+      </ul>
+      <label class="check mt">
+        <input type="checkbox" [(ngModel)]="reiniciarConteo" />
+        Empezar un conteo nuevo (los vendidos vuelven a 0; úsalo al iniciar otra kermés o jornada)
+      </label>
+      <ng-container pie>
+        <button class="btn" type="button" (click)="modalStock.set(false)">Cancelar</button>
+        <button class="btn btn-primario" type="button" (click)="guardarStock()" [disabled]="guardando()"><span class="icono">save</span> Guardar</button>
+      </ng-container>
+    </app-modal>
+
+    <!-- Calculadora de precio -->
+    <app-modal [abierto]="modalCalculadora()" titulo="Calcular precio de venta" (cerrar)="modalCalculadora.set(false)">
+      <p class="texto-2 pequeno" style="margin-top: 0">Ejemplo: gastaron 600 en ingredientes, salen 80 platos y quieren ganar 50 %.</p>
+      <div class="formulario">
+        <div class="campo">
+          <label for="calc-costo">Costo total (ingredientes, gas, envases…)</label>
+          <input id="calc-costo" type="number" min="0" step="0.01" inputmode="decimal" [ngModel]="calc().costoTotal" (ngModelChange)="calcular({ costoTotal: $event })" />
+        </div>
+        <div class="campo">
+          <label for="calc-porciones">¿Cuántas porciones / unidades salen?</label>
+          <input id="calc-porciones" type="number" min="1" step="1" inputmode="numeric" [ngModel]="calc().porciones" (ngModelChange)="calcular({ porciones: $event })" />
+        </div>
+        <div class="campo">
+          <label for="calc-ganancia">Ganancia deseada (%)</label>
+          <input id="calc-ganancia" type="number" min="0" step="1" inputmode="numeric" [ngModel]="calc().ganancia" (ngModelChange)="calcular({ ganancia: $event })" />
+        </div>
+        <div class="campo">
+          <label for="calc-precio">Precio de venta (puedes ajustarlo)</label>
+          <input id="calc-precio" type="number" min="0" step="0.5" inputmode="decimal" [ngModel]="calc().precio" (ngModelChange)="calcular({ precio: $event, precioManual: true })" />
+        </div>
+      </div>
+      @let r = resultadoCalculo();
+      <div class="estadisticas mt">
+        <div class="estadistica"><div class="etiqueta">Costo por unidad</div><div class="valor">{{ moneda(r.costoUnitario) }}</div></div>
+        <div class="estadistica"><div class="etiqueta">Precio sugerido</div><div class="valor">{{ moneda(r.sugerido) }}</div></div>
+        <div class="estadistica"><div class="etiqueta">Ganancia por unidad</div><div class="valor" [class.rojo-texto]="r.gananciaUnidad < 0">{{ moneda(r.gananciaUnidad) }}</div></div>
+        <div class="estadistica"><div class="etiqueta">Si se vende todo</div><div class="valor" [class.rojo-texto]="r.gananciaTotal < 0">{{ moneda(r.gananciaTotal) }}</div></div>
+      </div>
+      <p class="pequeno texto-2">
+        Con el precio de {{ moneda(r.precio) }} la ganancia es de <strong>{{ r.margen === null ? '—' : r.margen + ' %' }}</strong> sobre el costo
+        y se recuperan los gastos al vender {{ r.puntoEquilibrio === null ? '—' : r.puntoEquilibrio }} unidades.
+      </p>
+      <div class="campo">
+        <label for="calc-nombre">Crear producto con este precio (opcional)</label>
+        <input id="calc-nombre" placeholder="Nombre, p. ej. Plato de pique" [(ngModel)]="calcNombre" />
+        <span class="ayuda">Se crea con el precio de venta y su registro inicial = número de porciones.</span>
+      </div>
+      <ng-container pie>
+        <button class="btn" type="button" (click)="modalCalculadora.set(false)">Cerrar</button>
+        <button class="btn btn-primario" type="button" (click)="crearDesdeCalculo()" [disabled]="guardando() || !calcNombre.trim() || r.precio <= 0">
+          <span class="icono">add</span> Crear producto
+        </button>
+      </ng-container>
+    </app-modal>
 
     <!-- Configurar QR (solo admin) -->
     <app-modal [abierto]="modalQR()" titulo="Imagen del QR de cobro" (cerrar)="modalQR.set(false)">
@@ -350,6 +481,101 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
         color: var(--texto-2);
       }
     }
+    .catalogo {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 8px;
+    }
+    .producto-boton {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 10px 12px;
+      min-height: 64px;
+      text-align: left;
+      border: 1px solid var(--borde);
+      border-radius: 12px;
+      background: var(--superficie);
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      &:hover:not(:disabled) {
+        border-color: var(--modulo);
+      }
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .nombre {
+        font-weight: 600;
+        line-height: 1.2;
+      }
+      .precio {
+        color: var(--modulo);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .quedan {
+        font-size: 0.75rem;
+        color: var(--texto-2);
+      }
+      .contador {
+        position: absolute;
+        top: -6px;
+        right: -6px;
+        min-width: 22px;
+        height: 22px;
+        padding: 0 6px;
+        border-radius: 11px;
+        background: var(--modulo);
+        color: #fff;
+        font-size: 0.75rem;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+      }
+    }
+    .carrito {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 6px;
+      li {
+        display: grid;
+        grid-template-columns: 1fr auto auto;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--borde);
+      }
+      .cantidad {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        input {
+          width: 52px;
+          text-align: center;
+          padding: 6px 4px;
+        }
+      }
+      .subtotal {
+        min-width: 80px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .candado {
+        font-size: 13px;
+        vertical-align: -2px;
+        margin-right: 2px;
+      }
+    }
+    .stock-input {
+      width: 96px;
+      text-align: right;
+    }
     .qr-pantalla {
       position: fixed;
       inset: 0;
@@ -398,6 +624,46 @@ export class Ventas {
   readonly filtroMetodo = signal('');
 
   venta = this.ventaVacia();
+  /** Productos elegidos en la venta actual. */
+  readonly carrito = signal<{ productoId: string; nombre: string; precio: number; cantidad: number }[]>([]);
+  readonly modalStock = signal(false);
+  readonly modalCalculadora = signal(false);
+  stockBorrador: { id: string; nombre: string; stockInicial: number; vendidos: number }[] = [];
+  reiniciarConteo = false;
+  readonly calc = signal<Calculo>({ costoTotal: 0, porciones: 1, ganancia: 50, precio: 0, precioManual: false });
+  calcNombre = '';
+
+  /** Lo que queda de cada producto según su registro inicial (null = no se controla). */
+  readonly balance = computed(() =>
+    this.productos()
+      .filter((p) => Number(p['stockInicial']) > 0)
+      .map((p) => {
+        const inicial = Number(p['stockInicial']);
+        const vendidos = Number(p['vendidos'] ?? 0);
+        return { id: p.id, nombre: String(p['nombre']), inicial, vendidos, quedan: inicial - vendidos, monto: Number(p['montoVendido'] ?? 0) };
+      }),
+  );
+  readonly totalBalance = computed(() => this.balance().reduce((s, b) => s + b.monto, 0));
+
+  readonly resultadoCalculo = computed(() => {
+    const c = this.calc();
+    const porciones = Math.max(1, Number(c.porciones) || 1);
+    const costoTotal = Number(c.costoTotal) || 0;
+    const costoUnitario = costoTotal / porciones;
+    // Redondeado hacia arriba a 0,50 para que sea fácil dar cambio.
+    const sugerido = Math.ceil(costoUnitario * (1 + (Number(c.ganancia) || 0) / 100) * 2) / 2;
+    const precio = c.precioManual ? Number(c.precio) || 0 : sugerido;
+    const gananciaUnidad = precio - costoUnitario;
+    return {
+      costoUnitario,
+      sugerido,
+      precio,
+      gananciaUnidad,
+      gananciaTotal: precio * porciones - costoTotal,
+      margen: costoUnitario > 0 ? Math.round((gananciaUnidad / costoUnitario) * 1000) / 10 : null,
+      puntoEquilibrio: precio > 0 ? Math.ceil(costoTotal / precio) : null,
+    };
+  });
   recibido: number | null = null;
   desde = hoy();
   hasta = hoy();
@@ -451,19 +717,41 @@ export class Ventas {
   }
 
   totalVenta() {
-    return Math.round((Number(this.venta.cantidad) || 0) * (Number(this.venta.precioUnitario) || 0) * 100) / 100;
+    return Math.round(this.carrito().reduce((s, it) => s + it.precio * it.cantidad, 0) * 100) / 100;
+  }
+
+  restantes(p: Registro): number | null {
+    const inicial = Number(p['stockInicial'] ?? 0);
+    return inicial > 0 ? inicial - Number(p['vendidos'] ?? 0) : null;
+  }
+
+  enCarrito(id: string): number {
+    return this.carrito().find((it) => it.productoId === id)?.cantidad ?? 0;
+  }
+
+  agregar(p: Registro) {
+    if (this.carrito().some((it) => it.productoId === p.id)) {
+      this.cambiarCantidad(p.id, 1);
+      return;
+    }
+    this.carrito.update((c) => [...c, { productoId: p.id, nombre: String(p['nombre']), precio: Number(p['precio']), cantidad: 1 }]);
+  }
+
+  cambiarCantidad(id: string, delta: number) {
+    this.fijarCantidad(id, this.enCarrito(id) + delta);
+  }
+
+  fijarCantidad(id: string, valor: unknown) {
+    const n = Math.floor(Number(valor));
+    if (!Number.isFinite(n)) return;
+    const p = this.productos().find((x) => x.id === id);
+    const maximo = p ? this.restantes(p) : null;
+    const cantidad = maximo !== null ? Math.min(n, maximo) : n;
+    this.carrito.update((c) => (cantidad <= 0 ? c.filter((it) => it.productoId !== id) : c.map((it) => (it.productoId === id ? { ...it, cantidad } : it))));
   }
 
   cambio() {
     return (Number(this.recibido) || 0) - this.totalVenta();
-  }
-
-  /** Al elegir un producto se muestra su precio registrado (no se puede modificar: lo fija el servidor). */
-  elegirProducto(id: string) {
-    const p = this.productos().find((x) => x.id === id);
-    this.venta.productoId = id;
-    this.venta.producto = p?.['nombre'] ?? '';
-    this.venta.precioUnitario = p ? Number(p['precio']) : null;
   }
 
   private async cargarProductos() {
@@ -478,7 +766,7 @@ export class Ventas {
   }
 
   private ventaVacia() {
-    return { productoId: '', producto: '', cantidad: 1, precioUnitario: null as number | null, comprador: '', metodoPago: 'efectivo' as 'qr' | 'efectivo', referencia: '', fecha: hoy() };
+    return { comprador: '', metodoPago: 'efectivo' as 'qr' | 'efectivo', referencia: '', fecha: hoy() };
   }
 
   elegirRango(r: Rango) {
@@ -509,8 +797,8 @@ export class Ventas {
   }
 
   async registrar(invalido: boolean | null) {
-    if (invalido || !this.venta.productoId || !this.venta.precioUnitario) {
-      this.notif.error('Elige un producto e indica la cantidad');
+    if (invalido || !this.carrito().length) {
+      this.notif.error('Agrega al menos un producto');
       return;
     }
     if (this.venta.metodoPago === 'efectivo' && this.recibido && this.cambio() < 0) {
@@ -519,13 +807,17 @@ export class Ventas {
     }
     this.guardando.set(true);
     try {
-      const { precioUnitario: _precio, producto: _nombre, ...datos } = this.venta;
-      await this.api.crear('ventas', { ...datos, referencia: this.venta.metodoPago === 'qr' ? this.venta.referencia : '' });
+      await this.api.crear('ventas', {
+        ...this.venta,
+        referencia: this.venta.metodoPago === 'qr' ? this.venta.referencia : '',
+        items: this.carrito().map((it) => ({ productoId: it.productoId, cantidad: it.cantidad })),
+      });
       this.notif.exito(`Venta registrada: ${moneda(this.totalVenta())}`);
       const metodo = this.venta.metodoPago;
       this.venta = { ...this.ventaVacia(), metodoPago: metodo };
+      this.carrito.set([]);
       this.recibido = null;
-      await this.cargar();
+      await Promise.all([this.cargar(), this.cargarProductos()]);
     } catch (e) {
       this.notif.error(mensajeError(e));
     } finally {
@@ -538,6 +830,7 @@ export class Ventas {
     try {
       await this.api.eliminar('ventas', v.id);
       this.ventas.update((l) => l.filter((x) => x.id !== v.id));
+      this.cargarProductos(); // devuelve las unidades al balance
       this.notif.exito('Venta eliminada');
     } catch (e) {
       this.notif.error(mensajeError(e));
@@ -568,6 +861,70 @@ export class Ventas {
       ['', '', '', 'TOTAL', this.totales().total],
     ];
     descargarCSV(`ventas_${this.desde}_a_${this.hasta}.csv`, filas);
+  }
+
+  abrirStock() {
+    this.stockBorrador = this.productos().map((p) => ({
+      id: p.id,
+      nombre: String(p['nombre']),
+      stockInicial: Number(p['stockInicial'] ?? 0),
+      vendidos: Number(p['vendidos'] ?? 0),
+    }));
+    this.reiniciarConteo = false;
+    this.modalStock.set(true);
+  }
+
+  async guardarStock() {
+    if (this.reiniciarConteo && !this.notif.confirmar('Se empezará un conteo nuevo: los vendidos de todos los productos vuelven a 0. ¿Continuar?')) return;
+    this.guardando.set(true);
+    try {
+      const r = await this.api.put<{ mensaje: string }>('productos/stock', {
+        items: this.stockBorrador.map((p) => ({ id: p.id, stockInicial: Math.max(0, Math.floor(Number(p.stockInicial) || 0)) })),
+        reiniciar: this.reiniciarConteo,
+      });
+      this.notif.exito(r.mensaje);
+      this.modalStock.set(false);
+      this.api.invalidar('productos');
+      await this.cargarProductos();
+    } catch (e) {
+      this.notif.error(mensajeError(e));
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  abrirCalculadora() {
+    this.calc.set({ costoTotal: 0, porciones: 1, ganancia: 50, precio: 0, precioManual: false });
+    this.calcNombre = '';
+    this.modalCalculadora.set(true);
+  }
+
+  calcular(cambio: Partial<Calculo>) {
+    this.calc.update((c) => ({ ...c, ...cambio }));
+    if (!cambio.precioManual) this.calc.update((c) => ({ ...c, precio: this.resultadoCalculo().sugerido, precioManual: false }));
+  }
+
+  async crearDesdeCalculo() {
+    const r = this.resultadoCalculo();
+    const porciones = Math.max(1, Math.floor(Number(this.calc().porciones) || 1));
+    this.guardando.set(true);
+    try {
+      const p = await this.api.crear('productos', {
+        nombre: this.calcNombre.trim(),
+        precio: r.precio,
+        costo: Math.round(r.costoUnitario * 100) / 100,
+        descripcion: `Costo total ${moneda(this.calc().costoTotal)} para ${porciones} unidades`,
+        activo: true,
+      });
+      await this.api.put('productos/stock', { items: [{ id: p.id, stockInicial: porciones }], reiniciar: false });
+      this.notif.exito(`Producto "${p['nombre']}" creado a ${moneda(r.precio)} con ${porciones} unidades`);
+      this.modalCalculadora.set(false);
+      await this.cargarProductos();
+    } catch (e) {
+      this.notif.error(mensajeError(e));
+    } finally {
+      this.guardando.set(false);
+    }
   }
 
   abrirConfigQR() {

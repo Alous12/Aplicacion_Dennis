@@ -53,6 +53,12 @@ export const PERMISOS = [
     descripcion: 'Crear cuentas, aprobarlas, cambiar contraseñas, asignar categoría e iglesia en el hogar.',
     icono: 'manage_accounts',
   },
+  {
+    clave: 'tareas',
+    etiqueta: 'Gestión de iglesia (tareas)',
+    descripcion: 'Asignar tareas a otras personas, ver todas las tareas y reportes, y eliminarlas.',
+    icono: 'task_alt',
+  },
 ] as const;
 
 export type Permiso = (typeof PERMISOS)[number]['clave'];

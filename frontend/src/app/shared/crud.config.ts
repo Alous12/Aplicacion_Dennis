@@ -22,6 +22,8 @@ export interface Campo {
   opciones?: Opcion[];
   /** Para tipo 'relacion': colección de la que se eligen los registros. */
   relacion?: string;
+  /** Para tipo 'select': además de "opciones", agrega los registros de esta colección (p. ej. orígenes personalizados). */
+  opcionesDesde?: string;
   /** Mostrar como columna en la tabla / tarjeta. */
   enTabla?: boolean;
   /** Mostrar como insignia de color (selects). */
@@ -56,10 +58,10 @@ export interface ConfigCrud {
   /** Campo que se muestra como título de la tarjeta en el teléfono. */
   campoPrincipal: string;
   /** Quién puede crear y borrar: 'todos' o un permiso (debe coincidir con el backend). */
-  escribir: Acceso;
+  escribir: Acceso | Acceso[];
   /** Quién puede editar (por defecto, quien puede crear). */
-  editar?: Acceso;
-  borrar: Acceso;
+  editar?: Acceso | Acceso[];
+  borrar: Acceso | Acceso[];
   /** Habilita el filtro por rango de fechas (?desde=&hasta=). */
   filtroFecha?: boolean;
   /** Campo numérico a totalizar al pie de la tabla. */

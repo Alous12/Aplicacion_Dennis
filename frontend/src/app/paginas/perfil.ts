@@ -51,11 +51,29 @@ import { NotificacionesService } from '../core/notificaciones.service';
         </form>
       </section>
 
+      <section class="tarjeta mb">
+        <div class="tarjeta-titulo"><span class="icono">devices</span> Sesiones</div>
+        <p class="texto-2 pequeno" style="margin-top: 0">
+          ¿Perdiste tu celular o ingresaste en una computadora ajena? Cierra la sesión en todos los dispositivos.
+          Al cambiar tu contraseña también se cierran las demás sesiones.
+        </p>
+        <button class="btn btn-bloque" type="button" (click)="cerrarTodas()"><span class="icono">phonelink_erase</span> Cerrar sesión en todos los dispositivos</button>
+      </section>
+
       <button class="btn btn-peligro btn-bloque" type="button" (click)="auth.logout()"><span class="icono">logout</span> Cerrar sesión</button>
     </div>
   `,
 })
 export class Perfil {
+  async cerrarTodas() {
+    if (!this.notif.confirmar('Se cerrará tu sesión en todos los dispositivos, incluido este. ¿Continuar?')) return;
+    try {
+      await this.auth.cerrarSesiones();
+    } catch (e) {
+      this.notif.error(mensajeError(e));
+    }
+  }
+
   readonly auth = inject(AuthService);
   private notif = inject(NotificacionesService);
   readonly guardando = signal(false);

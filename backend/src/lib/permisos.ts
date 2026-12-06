@@ -18,6 +18,7 @@ export const PERMISOS = [
   'ventas', //      productos, QR de cobro, editar y eliminar ventas
   'cuadre', //      cuadre de caja: cuánto se generó cada día en ventas
   'usuarios', //    crear cuentas, aprobarlas y asignar iglesia en el hogar
+  'tareas', //      gestión de iglesia: asignar tareas a otros, ver todas y eliminarlas
 ] as const;
 
 export type Permiso = (typeof PERMISOS)[number];
@@ -68,7 +69,10 @@ export async function categorias(): Promise<Map<string, Categoria>> {
 
 /** Datos frescos del usuario (rol, categoría, permisos, iglesia en el hogar). Se calcula una vez por petición. */
 export async function contextoDe(sub: string): Promise<ContextoUsuario> {
-  const u = (await db.collection('usuarios').doc(sub).get()).data();
+  return contextoDesdeDoc((await db.collection('usuarios').doc(sub).get()).data());
+}
+
+export async function contextoDesdeDoc(u: FirebaseFirestore.DocumentData | undefined): Promise<ContextoUsuario> {
   const activo = u?.estado === 'activo';
   const esAdmin = activo && u?.rol === 'admin';
   const categoriaId = String(u?.categoriaId ?? '');
@@ -93,10 +97,16 @@ export async function tienePermiso(req: Request, permiso: Permiso): Promise<bool
   return (await contexto(req)).permisos.includes(permiso);
 }
 
-/** Middleware: exige un permiso (o nada si es 'todos'). */
-export function requiere(acceso: Acceso) {
+export async function tieneAlguno(req: Request, permisos: Permiso[]): Promise<boolean> {
+  const propios = (await contexto(req)).permisos;
+  return permisos.some((p) => propios.includes(p));
+}
+
+/** Middleware: exige un permiso (o nada si es 'todos'). Con una lista basta con tener ALGUNO. */
+export function requiere(acceso: Acceso | Acceso[]) {
+  const lista = Array.isArray(acceso) ? acceso : [acceso];
   return async (req: Request, _res: Response, next: NextFunction) => {
-    if (acceso !== 'todos' && !(await tienePermiso(req, acceso))) {
+    if (!lista.includes('todos') && !(await tieneAlguno(req, lista as Permiso[]))) {
       throw new HttpError(403, 'No tienes permiso para esta acción');
     }
     next();

@@ -4,12 +4,13 @@ Aplicación web responsive (pensada primero para teléfono) con los módulos del
 
 | Módulo | Qué incluye |
 |---|---|
-| **Miembros & Visitantes** | Registro de personas, flujo (registro → bautismo/discipulado → integración a iglesia en el hogar / seguimiento de visitante → invitación a actividades), **iglesias en el hogar** con **control de asistencia** (y "añadir a alguien más" en el momento), **cumpleaños** (por mes, próximos 30 días, felicitar por WhatsApp) |
+| **Gestión de iglesia** | **Tareas y reportes**: cualquiera reporta algo (p. ej. "se dañó el micrófono") o se anota una tarea; con el permiso de tareas se asignan a otras personas. Tablero **Por hacer → En progreso → Concluido**. Aviso **"Tienes N tareas pendientes"** debajo del nombre (y campana en el teléfono). Solo quien tiene el permiso puede eliminar. |
+| **Miembros & Visitantes** | Registro de personas (con **actividad económica**: a qué se dedica), flujo (registro → bautismo/discipulado → integración a iglesia en el hogar / seguimiento de visitante → invitación a actividades), **iglesias en el hogar** con **control de asistencia** (y "añadir a alguien más" en el momento), **cumpleaños** (por mes, próximos 30 días, felicitar por WhatsApp) |
 | **Eventos & Cultos** | Planificación, calendario, publicación (WhatsApp / copiar texto para redes), inscripción con cupo, registro de asistencia, voluntarios asignados, evaluación |
 | **Ministerios & Voluntarios** | Necesidades y convocatoria por ministerio; solicitudes → revisión de perfil → selección → capacitación → activo; coordinación en eventos; feedback y reconocimiento |
 | **Gestión de Recursos** | Inventario (insumos/equipos), espacios, reservas de aulas, mantenimiento |
-| **Tesorería** | Ofrendas/diezmos (culto, online, **por iglesia en el hogar**; se preselecciona la de quien registra), recibos numerados e imprimibles, pagos, **pagos recurrentes** con cuenta regresiva y aviso en Inicio, registro contable con saldo, presupuesto, reportes financieros. Los líderes registran los ingresos de su propia iglesia en el hogar. |
-| **Ventas** | Catálogo de **productos**, imagen del QR de cobro, registro de ventas eligiendo **QR o efectivo** (con cálculo de cambio). El **precio no se puede modificar**: lo fija el producto registrado. **Cuadre de caja** por día/periodo (QR, efectivo y por persona) para imprimir / PDF / CSV |
+| **Tesorería** | Ofrendas/diezmos (culto, online, **por iglesia en el hogar**; se preselecciona la de quien registra), recibos numerados e imprimibles, pagos, **pagos recurrentes** con cuenta regresiva y aviso en Inicio, registro contable con saldo, **orígenes de ingreso personalizables**, **presupuesto conectado con las finanzas** (cada partida indica si el dinero sale *de los fondos actuales* —se aparta del saldo— o es *solo presupuesto*; muestra saldo, apartado y **disponible**, y cuánto se gastó de cada partida), **proveedores** (empresa, encargado, celular, a qué se dedica), reportes financieros. En Inicio, tarjeta con la **comparación con el mes anterior (↑/↓ %)** y **gráfico de barras** de los últimos 6 meses. Los líderes registran los ingresos de su propia iglesia en el hogar. |
+| **Ventas** | Catálogo de **productos**, imagen del QR de cobro, ventas con **varios productos a la vez** (se tocan para agregarlos) eligiendo **QR o efectivo** (con cálculo de cambio). **Registro inicial** (cuántas unidades hay al empezar) con **balance** de vendidos/quedan y aviso si se acaba. **Calculadora de precio** (costo total, porciones y % de ganancia → precio sugerido; crea el producto). **Pedidos anticipados** para kermés (cliente, celular, entrega, "por preparar", cobrar → pasa a ventas, aviso por WhatsApp). El **precio no se puede modificar**: lo fija el producto registrado. **Cuadre de caja** por día/periodo (QR, efectivo y por persona) para imprimir / PDF / CSV |
 | **Administración** | El admin **crea usuarios con contraseña** (o aprueba los que se registran solos), les asigna una **categoría** y les **configura los permisos uno por uno**, y sube el **logo**. **Los administradores solo se crean en la base de datos.** |
 
 ## Arquitectura
@@ -42,11 +43,20 @@ En **Usuarios**, junto a la categoría de cada persona, el botón **Permisos** a
 | Ventas y productos | Productos y precios, imagen del QR, editar/eliminar ventas |
 | Cuadre de caja | Ver todas las ventas de cada día (QR, efectivo y por persona) |
 | Usuarios | Crear cuentas, aprobarlas, cambiar contraseñas, asignar categoría e iglesia en el hogar, gestionar categorías |
+| Gestión de iglesia (tareas) | Asignar tareas a otras personas, ver todas las tareas y reportes, eliminarlas |
 
 - **Funciones básicas** (todos los usuarios aprobados): ver la información y registrar personas, eventos, voluntarios, reservas, mantenimientos y ventas (cada vendedor ve solo sus ventas).
 - Solo el admin configura permisos, así nadie puede darse más. Quien tiene "Usuarios" no puede modificar a usuarios que tienen permisos (ni a sí mismo).
 - Los cambios de permisos aplican **al instante** (el backend los lee de la base en cada petición).
 - La lista de permisos está en `backend/src/lib/permisos.ts` y `frontend/src/app/core/permisos.ts` (deben coincidir).
+
+### Seguridad
+
+- **Bloqueo por intentos fallidos:** 5 contraseñas incorrectas seguidas bloquean la cuenta 15 minutos (el admin puede desbloquearla restableciendo la contraseña).
+- **Sesiones revocables:** cada petición comprueba en la base que la cuenta siga activa. Al desactivar una cuenta, cambiar o restablecer la contraseña, o usar "Cerrar sesión en todos los dispositivos" (Mi perfil), los tokens anteriores dejan de servir al instante.
+- **Registro de actividad** (Administración, solo admin): eliminaciones (con copia de los datos para recuperarlos), cambios de permisos, cuentas creadas/desactivadas, contraseñas restablecidas y bloqueos.
+- **Encabezados de seguridad** (`netlify.toml`): Content-Security-Policy, HSTS (solo HTTPS), X-Frame-Options, Permissions-Policy. Si se agrega un servicio externo (p. ej. analítica), hay que permitir su dominio en la CSP.
+- Firestore solo se usa desde el backend: las reglas de Firestore deben **bloquear todo** acceso directo (`allow read, write: if false;`).
 
 
 ---

@@ -158,7 +158,7 @@ export class CrudPagina {
   readonly cargando = signal(true);
   readonly relaciones = signal<Record<string, Registro[]>>({});
   readonly busqueda = signal('');
-  readonly filtros = signal<Record<string, string>>({});
+  readonly filtros = signal<Partial<Record<string, string>>>({});
   readonly desde = signal('');
   readonly hasta = signal('');
   readonly modalAbierto = signal(false);
@@ -220,7 +220,9 @@ export class CrudPagina {
   }
 
   private async cargarRelaciones() {
-    const colecciones = [...new Set(this.config().campos.filter((c) => c.relacion).map((c) => c.relacion!))];
+    const colecciones = [
+      ...new Set(this.config().campos.flatMap((c) => [c.relacion, c.opcionesDesde]).filter((x): x is string => !!x)),
+    ];
     const resultado: Record<string, Registro[]> = {};
     await Promise.all(
       colecciones.map(async (col) => {
@@ -239,7 +241,8 @@ export class CrudPagina {
     if (campo.relacion) {
       return (this.relaciones()[campo.relacion] ?? []).map((r) => ({ valor: r.id, etiqueta: nombreCompleto(r) }));
     }
-    return campo.opciones ?? [];
+    const extra = campo.opcionesDesde ? (this.relaciones()[campo.opcionesDesde] ?? []) : [];
+    return [...(campo.opciones ?? []), ...extra.map((r) => ({ valor: r.id, etiqueta: nombreCompleto(r) }))];
   }
 
   filtrar(clave: string, valor: string) {
@@ -250,7 +253,7 @@ export class CrudPagina {
     const v = it[campo.clave];
     switch (campo.tipo) {
       case 'select': {
-        const o = campo.opciones?.find((op) => op.valor === v);
+        const o = this.opcionesDe(campo).find((op) => op.valor === v);
         return { texto: o?.etiqueta ?? String(v ?? ''), insignia: campo.insignia && !!v, color: o?.color };
       }
       case 'relacion': {

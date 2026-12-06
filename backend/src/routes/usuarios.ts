@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { Router, type Request } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
+import { auditar } from '../lib/auditoria';
 import { HttpError } from '../lib/errores';
 import { db } from '../lib/firebase';
 import { categorias, contexto, PERMISOS, requiere, requiereAdmin } from '../lib/permisos';
@@ -104,6 +105,7 @@ usuariosRouter.post('/', async (req, res) => {
   } catch {
     throw new HttpError(409, 'Ya existe una cuenta con ese correo');
   }
+  await auditar(req, 'crear_usuario', { coleccion: 'usuarios', docId: id, descripcion: datos.permisos.length ? `Permisos: ${datos.permisos.join(', ')}` : '' });
   res.status(201).json({
     id,
     email: id,
@@ -131,6 +133,7 @@ usuariosRouter.patch('/:id', async (req, res) => {
   await validarReferencias(cambios);
   const datos = Object.fromEntries(Object.entries(cambios).filter(([, v]) => v !== undefined));
   await ref.update(datos);
+  if (cambios.estado) await auditar(req, 'estado_usuario', { coleccion: 'usuarios', docId: ref.id, descripcion: `Estado: ${cambios.estado}` });
   res.json({ id: ref.id, ...datos });
 });
 
@@ -140,6 +143,7 @@ usuariosRouter.put('/:id/permisos', requiereAdmin, async (req, res) => {
   const ref = await usuarioModificable(req, String(req.params.id));
   const unicos = PERMISOS.filter((p) => permisos.includes(p)); // sin repetidos y en orden
   await ref.update({ permisos: unicos, permisosPor: req.usuario!.email, permisosEn: FieldValue.serverTimestamp() });
+  await auditar(req, 'permisos_usuario', { coleccion: 'usuarios', docId: ref.id, descripcion: unicos.length ? unicos.join(', ') : 'Sin permisos' });
   res.json({ id: ref.id, permisos: unicos });
 });
 
@@ -147,12 +151,22 @@ usuariosRouter.put('/:id/permisos', requiereAdmin, async (req, res) => {
 usuariosRouter.put('/:id/password', async (req, res) => {
   const { password: nueva } = z.object({ password }).parse(req.body);
   const ref = await usuarioModificable(req, String(req.params.id));
-  await ref.update({ passwordHash: await bcrypt.hash(nueva, 10), proveedores: FieldValue.arrayUnion('password') });
+  // También cierra las sesiones abiertas de esa persona y quita un posible bloqueo por intentos fallidos.
+  await ref.update({
+    passwordHash: await bcrypt.hash(nueva, 10),
+    proveedores: FieldValue.arrayUnion('password'),
+    sesionVersion: FieldValue.increment(1),
+    intentosFallidos: 0,
+    bloqueadoHasta: 0,
+  });
+  await auditar(req, 'restablecer_password', { coleccion: 'usuarios', docId: ref.id });
   res.json({ mensaje: 'Contraseña actualizada' });
 });
 
 usuariosRouter.delete('/:id', async (req, res) => {
   const ref = await usuarioModificable(req, String(req.params.id));
+  const previo = (await ref.get()).data();
   await ref.delete();
+  await auditar(req, 'eliminar', { coleccion: 'usuarios', docId: ref.id, datos: previo });
   res.status(204).end();
 });

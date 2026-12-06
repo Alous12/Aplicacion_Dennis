@@ -76,7 +76,8 @@ export function proximoCumpleanos(fechaNacimiento: string): { dias: number; edad
 
 export function nombreCompleto(p?: Record<string, any> | null): string {
   if (!p) return '';
-  return [p.nombre ?? p.titulo, p.apellido].filter(Boolean).join(' ');
+  // nombre (personas, productos…), título (eventos), empresa (proveedores), concepto o categoría (presupuestos)
+  return [p.nombre || p.titulo || p.empresa || p.concepto || p.categoria, p.apellido].filter(Boolean).join(' ');
 }
 
 /** Quita los metadatos de un registro antes de enviarlo con PUT. */

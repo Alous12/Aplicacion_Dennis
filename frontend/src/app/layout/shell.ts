@@ -13,6 +13,8 @@ interface ItemMenu {
   visible?: (auth: AuthService) => boolean;
   /** Marcar activo solo con la ruta exacta (cuando otra opción del menú cuelga de esta). */
   exacto?: boolean;
+  /** Número a mostrar junto al enlace (p. ej. tareas pendientes). */
+  contador?: (auth: AuthService) => number;
 }
 
 interface SeccionMenu {
@@ -24,6 +26,18 @@ const MENU: SeccionMenu[] = [
   {
     titulo: '',
     items: [{ ruta: '/inicio', etiqueta: 'Inicio', icono: 'home', color: 'var(--primario)' }],
+  },
+  {
+    titulo: 'Gestión de iglesia',
+    items: [
+      {
+        ruta: '/tareas',
+        etiqueta: 'Tareas y reportes',
+        icono: 'task_alt',
+        color: 'var(--c-admin)',
+        contador: (a) => a.tareas()?.pendientes ?? 0,
+      },
+    ],
   },
   {
     titulo: 'Miembros & Visitantes',
@@ -67,12 +81,20 @@ const MENU: SeccionMenu[] = [
         color: 'var(--c-tesoreria)',
         visible: (a) => a.tieneHogar() && !a.puede('tesoreria'),
       },
+      {
+        ruta: '/proveedores',
+        etiqueta: 'Proveedores',
+        icono: 'local_shipping',
+        color: 'var(--c-tesoreria)',
+        visible: (a) => a.puede(['tesoreria', 'ventas']),
+      },
     ],
   },
   {
     titulo: 'Ventas',
     items: [
       { ruta: '/ventas', etiqueta: 'Ventas', icono: 'point_of_sale', color: 'var(--c-ventas)', exacto: true },
+      { ruta: '/ventas/pedidos', etiqueta: 'Pedidos anticipados', icono: 'assignment', color: 'var(--c-ventas)' },
       { ruta: '/ventas/productos', etiqueta: 'Productos', icono: 'sell', color: 'var(--c-ventas)', visible: (a) => a.puede('ventas') },
     ],
   },
@@ -81,6 +103,7 @@ const MENU: SeccionMenu[] = [
     items: [
       { ruta: '/usuarios', etiqueta: 'Usuarios', icono: 'manage_accounts', color: 'var(--c-admin)', visible: (a) => a.puede('usuarios') },
       { ruta: '/configuracion', etiqueta: 'Configuración', icono: 'settings', color: 'var(--c-admin)', visible: (a) => a.esAdmin() },
+      { ruta: '/actividad', etiqueta: 'Registro de actividad', icono: 'history', color: 'var(--c-admin)', visible: (a) => a.esAdmin() },
     ],
   },
 ];
@@ -94,6 +117,12 @@ const MENU: SeccionMenu[] = [
         <span class="icono">menu</span>
       </button>
       <span class="marca-texto">{{ config.nombre() }}</span>
+      @if (pendientes()) {
+        <a class="campana" routerLink="/tareas" [attr.aria-label]="textoPendientes()" [title]="textoPendientes()">
+          <span class="icono">notifications</span>
+          <span class="burbuja">{{ pendientes() }}</span>
+        </a>
+      }
       <a class="avatar" routerLink="/perfil" [attr.aria-label]="'Perfil de ' + usuario()?.nombre">{{ iniciales() }}</a>
     </header>
 
@@ -129,6 +158,9 @@ const MENU: SeccionMenu[] = [
             >
               <span class="icono">{{ i.icono }}</span>
               {{ i.etiqueta }}
+              @if (i.contador && i.contador(auth)) {
+                <span class="contador">{{ i.contador(auth) }}</span>
+              }
             </a>
           }
         }
@@ -146,6 +178,17 @@ const MENU: SeccionMenu[] = [
           <span class="icono">logout</span>
         </button>
       </div>
+      @if (pendientes()) {
+        <a class="aviso-tareas" routerLink="/tareas" (click)="menuAbierto.set(false)" [class.urgente]="vencidas() > 0">
+          <span class="icono">notifications_active</span>
+          <span>
+            {{ textoPendientes() }}
+            @if (vencidas()) {
+              <small>{{ vencidas() }} vencida(s)</small>
+            }
+          </span>
+        </a>
+      }
     </nav>
 
     <main class="contenido">
@@ -275,6 +318,66 @@ const MENU: SeccionMenu[] = [
         font-weight: 700;
       }
     }
+    .aviso-tareas {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 12px max(12px, env(safe-area-inset-bottom));
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #fff7e6;
+      color: #8a5300;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-decoration: none;
+      .icono {
+        font-size: 20px;
+      }
+      small {
+        display: block;
+        font-weight: 500;
+      }
+      &.urgente {
+        background: #fdecec;
+        color: #a32020;
+      }
+    }
+    .secciones a .contador {
+      margin-left: auto;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 11px;
+      background: #d97706;
+      color: #fff;
+      font-size: 0.75rem;
+      font-weight: 700;
+      display: inline-grid;
+      place-items: center;
+    }
+    .campana {
+      position: relative;
+      color: #fff;
+      display: inline-grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      .burbuja {
+        position: absolute;
+        top: 2px;
+        right: 0;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 4px;
+        border-radius: 9px;
+        background: #f59e0b;
+        color: #1b2533;
+        font-size: 0.7rem;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+      }
+    }
     .usuario {
       display: flex;
       align-items: center;
@@ -333,6 +436,15 @@ export class Shell {
     return MENU.map((s) => ({ ...s, items: s.items.filter(ve) })).filter((s) => s.items.length);
   });
 
+  readonly pendientes = computed(() => this.auth.tareas()?.pendientes ?? 0);
+  readonly vencidas = computed(() => this.auth.tareas()?.vencidas ?? 0);
+  /** "Tienes 2 tareas pendientes" (aviso debajo del nombre). */
+  readonly textoPendientes = computed(() => {
+    const n = this.pendientes();
+    return n === 1 ? 'Tienes 1 tarea pendiente' : `Tienes ${n} tareas pendientes`;
+  });
+  private ultimaCarga = 0;
+
   readonly iniciales = computed(() =>
     (this.usuario()?.nombre ?? '?')
       .split(' ')
@@ -345,9 +457,20 @@ export class Shell {
   constructor() {
     // Trae categoría, permisos e iglesia en el hogar actualizados (si el admin los cambió, el menú se ajusta).
     this.auth.refrescar();
-    // Cierra el menú al navegar (por ejemplo con el botón atrás del teléfono).
+    this.cargarTareas();
+    // Cierra el menú al navegar (por ejemplo con el botón atrás del teléfono) y actualiza el aviso de tareas.
     inject(Router)
       .events.pipe(filter((e) => e instanceof NavigationEnd))
-      .subscribe(() => this.menuAbierto.set(false));
+      .subscribe(() => {
+        this.menuAbierto.set(false);
+        this.cargarTareas();
+      });
+  }
+
+  /** Como mucho una vez por minuto. */
+  private cargarTareas() {
+    if (Date.now() - this.ultimaCarga < 60_000) return;
+    this.ultimaCarga = Date.now();
+    this.auth.cargarTareas();
   }
 }

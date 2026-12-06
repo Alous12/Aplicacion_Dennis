@@ -40,3 +40,29 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     # Necesario para que el popup de Google (Firebase Auth) pueda comunicarse con la página
     Cross-Origin-Opener-Policy = "same-origin-allow-popups"
+    # Nadie puede mostrar la página dentro de un marco (evita "clickjacking")
+    X-Frame-Options = "DENY"
+    # Obliga a usar HTTPS durante 1 año
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    # La app no usa cámara, micrófono, ubicación ni pagos del navegador
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+    # Política de contenido: solo se ejecuta código de este sitio y de Google (inicio de sesión con Google).
+    # Si agregas otro servicio externo (p. ej. analítica), hay que añadir su dominio aquí.
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://apis.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://apis.google.com; frame-src https://iglesia-gestion-8edbc.firebaseapp.com https://accounts.google.com https://apis.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+
+# Los archivos con hash en el nombre no cambian nunca: caché larga
+[[headers]]
+  for = "/*.js"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/*.css"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# index.html siempre fresco para recibir las actualizaciones
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"

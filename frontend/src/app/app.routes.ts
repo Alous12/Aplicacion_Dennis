@@ -10,9 +10,10 @@ import {
   INVENTARIO,
   MANTENIMIENTOS,
   MINISTERIOS,
+  ORIGENES_INGRESO,
   PERSONAS,
-  PRESUPUESTOS,
   PRODUCTOS,
+  PROVEEDORES,
   RESERVAS,
   VOLUNTARIOS,
 } from './modulos.config';
@@ -34,6 +35,9 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'inicio' },
       { path: 'inicio', title: 'Inicio', loadComponent: () => import('./paginas/inicio').then((m) => m.Inicio) },
+
+      // Gestión de iglesia: tareas y reportes (cualquiera reporta; con permiso "tareas" se asignan y eliminan)
+      { path: 'tareas', title: 'Tareas y reportes', loadComponent: () => import('./paginas/tareas').then((m) => m.Tareas) },
 
       // Miembros & Visitantes
       { path: 'personas', title: 'Personas', component: CrudPagina, data: { config: PERSONAS } },
@@ -98,6 +102,7 @@ export const routes: Routes = [
             { ruta: 'recurrentes', etiqueta: 'Pagos recurrentes', icono: 'event_repeat' },
             { ruta: 'libro', etiqueta: 'Registro contable', icono: 'menu_book' },
             { ruta: 'presupuesto', etiqueta: 'Presupuesto', icono: 'request_quote' },
+            { ruta: 'origenes', etiqueta: 'Orígenes', icono: 'alt_route' },
             { ruta: 'reportes', etiqueta: 'Reportes', icono: 'bar_chart' },
           ],
         },
@@ -107,19 +112,23 @@ export const routes: Routes = [
           { path: 'pagos', title: 'Pagos', component: CrudPagina, data: { config: EGRESOS } },
           { path: 'recurrentes', title: 'Pagos recurrentes', loadComponent: () => import('./paginas/pagos-recurrentes').then((m) => m.PagosRecurrentes) },
           { path: 'libro', title: 'Registro contable', loadComponent: () => import('./paginas/libro-contable').then((m) => m.LibroContable) },
-          { path: 'presupuesto', title: 'Presupuesto', component: CrudPagina, data: { config: PRESUPUESTOS } },
+          { path: 'presupuesto', title: 'Presupuesto', loadComponent: () => import('./paginas/presupuesto').then((m) => m.Presupuesto) },
+          { path: 'origenes', title: 'Orígenes de ingresos', component: CrudPagina, data: { config: ORIGENES_INGRESO } },
           { path: 'reportes', title: 'Reportes financieros', loadComponent: () => import('./paginas/reportes').then((m) => m.Reportes) },
         ],
       },
 
       // Ventas
       { path: 'ventas/productos', title: 'Productos', canActivate: [permisoGuard('ventas')], component: CrudPagina, data: { config: PRODUCTOS } },
+      { path: 'ventas/pedidos', title: 'Pedidos anticipados', loadComponent: () => import('./paginas/pedidos').then((m) => m.Pedidos) },
       { path: 'ventas', title: 'Ventas', loadComponent: () => import('./paginas/ventas').then((m) => m.Ventas) },
+      { path: 'proveedores', title: 'Proveedores', canActivate: [permisoGuard('tesoreria', 'ventas')], component: CrudPagina, data: { config: PROVEEDORES } },
 
       // Administración
       { path: 'usuarios', title: 'Usuarios', canActivate: [permisoGuard('usuarios')], loadComponent: () => import('./paginas/usuarios').then((m) => m.Usuarios) },
       { path: 'roles', redirectTo: 'usuarios' },
       { path: 'configuracion', title: 'Configuración', canActivate: [adminGuard], loadComponent: () => import('./paginas/configuracion').then((m) => m.Configuracion) },
+      { path: 'actividad', title: 'Registro de actividad', canActivate: [adminGuard], loadComponent: () => import('./paginas/actividad').then((m) => m.Actividad) },
       { path: 'perfil', title: 'Mi perfil', loadComponent: () => import('./paginas/perfil').then((m) => m.Perfil) },
     ],
   },

@@ -40,6 +40,7 @@ modulos.use(
       email: z.union([z.email('Correo inválido'), z.literal('')]).optional().default(''),
       fechaNacimiento: fechaOpcional,
       direccion: texto(200),
+      actividadEconomica: texto(120), // a qué se dedica (profesión, oficio o negocio)
       tipo: opcion(['miembro', 'visitante'], 'visitante'),
       etapa: opcion(
         ['registro', 'bautismo_discipulado', 'integracion_celula', 'seguimiento_visitante', 'invitacion_actividades'],
@@ -293,6 +294,28 @@ async function hogarPropio(req: Request): Promise<string> {
   return ctx.celulaId;
 }
 
+// Orígenes de ingresos adicionales (además de Culto, Online, Iglesia en el hogar y Otro).
+const ORIGENES_FIJOS = ['culto', 'online', 'celula', 'otro'];
+modulos.use(
+  '/origenes-ingreso',
+  crearCrud({
+    coleccion: 'origenesIngreso',
+    leer: TODOS,
+    escribir: 'tesoreria',
+    borrar: 'tesoreria',
+    esquema: z.object({
+      nombre: requerido(60),
+      descripcion: texto(300),
+      activo: z.boolean().optional().default(true),
+    }),
+  }),
+);
+
+async function validarOrigen(origen: string) {
+  if (ORIGENES_FIJOS.includes(origen)) return;
+  if (!(await db.collection('origenesIngreso').doc(origen).get()).exists) throw new HttpError(400, 'El origen del ingreso no existe');
+}
+
 // Con permiso "tesoreria" se gestiona todo. Con permiso "hogar" solo se VEN y REGISTRAN
 // los ingresos de la propia iglesia en el hogar (no se pueden editar ni borrar).
 modulos.use(
@@ -312,7 +335,7 @@ modulos.use(
     esquema: z.object({
       fecha,
       tipo: opcion(['diezmo', 'ofrenda', 'ofrenda_especial', 'donacion', 'otro'], 'ofrenda'),
-      origen: opcion(['culto', 'online', 'celula', 'otro'], 'culto'), // celula = iglesia en el hogar
+      origen: z.string().trim().min(1).max(100).optional().default('culto'), // fijo (celula = iglesia en el hogar) o id de origenesIngreso
       celulaId: texto(100),
       eventoId: texto(100),
       personaId: texto(100),
@@ -323,6 +346,7 @@ modulos.use(
     }),
     preparar: async (datos, req, esNuevo) => {
       if (await tienePermiso(req, 'tesoreria')) {
+        await validarOrigen(String(datos.origen));
         if (datos.origen !== 'celula') datos = { ...datos, celulaId: '' };
         // Si no se eligió, se usa la iglesia en el hogar de quien registra.
         else if (!datos.celulaId) datos = { ...datos, celulaId: (await contexto(req)).celulaId };
@@ -356,6 +380,38 @@ modulos.use(
       comprobante: texto(60),
       monto,
       pagoRecurrenteId: texto(100),
+      presupuestoId: texto(100), // si el gasto sale de un presupuesto
+      proveedorId: texto(100),
+    }),
+    preparar: async (datos) => {
+      if (datos.presupuestoId && !(await db.collection('presupuestos').doc(String(datos.presupuestoId)).get()).exists) {
+        throw new HttpError(400, 'El presupuesto no existe');
+      }
+      if (datos.proveedorId && !(await db.collection('proveedores').doc(String(datos.proveedorId)).get()).exists) {
+        throw new HttpError(400, 'El proveedor no existe');
+      }
+      return datos;
+    },
+  }),
+);
+
+// ───────── Proveedores (tesorería y ventas los usan para compras) ─────────
+modulos.use(
+  '/proveedores',
+  crearCrud({
+    coleccion: 'proveedores',
+    leer: ['tesoreria', 'ventas'],
+    escribir: ['tesoreria', 'ventas'],
+    borrar: ['tesoreria', 'ventas'],
+    esquema: z.object({
+      empresa: requerido(120),
+      encargado: texto(120),
+      celular: texto(30),
+      rubro: texto(150), // a qué se dedica
+      email: z.union([z.email('Correo inválido'), z.literal('')]).optional().default(''),
+      direccion: texto(200),
+      notas: texto(1000),
+      activo: z.boolean().optional().default(true),
     }),
   }),
 );
@@ -455,80 +511,16 @@ modulos.use(
     escribir: 'tesoreria',
     borrar: 'tesoreria',
     esquema: z.object({
+      concepto: texto(120), // nombre de la partida (p. ej. Campamento juvenil)
       anio: z.coerce.number().int().min(2000).max(2100),
       mes: z.coerce.number().int().min(0).max(12).optional().default(0), // 0 = todo el año
       tipo: opcion(['ingreso', 'egreso'], 'egreso'),
       categoria: requerido(60),
       montoPlanificado: monto,
+      // fondos = se aparta del dinero que ya tiene la iglesia; planificado = solo una meta (aún no hay dinero apartado)
+      fuente: opcion(['planificado', 'fondos'], 'planificado'),
+      cerrado: booleano, // al cerrarlo se libera lo que quedaba apartado
       notas: texto(500),
     }),
-  }),
-);
-
-// ═════════ Ventas ═════════
-// Catálogo de productos: lo gestiona quien tenga el permiso "ventas"; todos lo usan al vender.
-modulos.use(
-  '/productos',
-  crearCrud({
-    coleccion: 'productos',
-    leer: TODOS,
-    escribir: 'ventas',
-    borrar: 'ventas',
-    esquema: z.object({
-      nombre: requerido(120),
-      precio: monto,
-      descripcion: texto(500),
-      activo: z.boolean().optional().default(true),
-    }),
-  }),
-);
-
-// El PRECIO no lo decide quien vende: se toma del producto registrado al momento de la venta
-// y ya no cambia (aunque después se edite la venta o el precio del producto).
-modulos.use(
-  '/ventas',
-  crearCrud({
-    coleccion: 'ventas',
-    campoFecha: 'fecha',
-    leer: TODOS,
-    escribir: TODOS,
-    editar: 'ventas',
-    borrar: 'ventas',
-    // El cuadre de caja (todas las ventas) lo ve quien tiene "cuadre", "ventas" o "tesoreria"; el resto solo ve lo que registró.
-    alcance: async (req) => {
-      const { permisos } = await contexto(req);
-      if (['cuadre', 'ventas', 'tesoreria'].some((p) => permisos.includes(p as never))) return null;
-      return (item) => item.creadoPor === req.usuario!.email;
-    },
-    esquema: z.object({
-      fecha,
-      productoId: requerido(100),
-      cantidad: z.coerce.number().int().min(1, 'Mínimo 1'),
-      comprador: texto(120),
-      metodoPago: z.enum(['qr', 'efectivo']),
-      referencia: texto(80),
-      notas: texto(500),
-    }),
-    preparar: async (datos, _req, esNuevo, previo) => {
-      let producto: string;
-      let precioUnitario: number;
-      if (esNuevo) {
-        const p = (await db.collection('productos').doc(String(datos.productoId)).get()).data();
-        if (!p || p.activo === false) throw new HttpError(400, 'El producto no existe o no está disponible');
-        producto = String(p.nombre);
-        precioUnitario = Number(p.precio);
-      } else {
-        // Al editar se conservan el producto y el precio con los que se registró.
-        producto = String(previo!.producto);
-        precioUnitario = Number(previo!.precioUnitario);
-        datos = { ...datos, productoId: previo!.productoId ?? '' };
-      }
-      return {
-        ...datos,
-        producto,
-        precioUnitario,
-        total: Math.round(Number(datos.cantidad) * precioUnitario * 100) / 100,
-      };
-    },
   }),
 );

@@ -99,6 +99,13 @@ export const PERSONAS: ConfigCrud = {
     { clave: 'etapa', etiqueta: 'Etapa', tipo: 'select', opciones: ETAPAS_PERSONA, enTabla: true, insignia: true, filtro: true },
     { clave: 'telefono', etiqueta: 'Teléfono', tipo: 'tel', enTabla: true },
     { clave: 'email', etiqueta: 'Correo', tipo: 'email' },
+    {
+      clave: 'actividadEconomica',
+      etiqueta: 'Actividad económica',
+      tipo: 'texto',
+      enTabla: true,
+      ayuda: 'A qué se dedica: profesión, oficio o negocio (p. ej. Carpintero, Contadora, Comerciante)',
+    },
     { clave: 'fechaNacimiento', etiqueta: 'Fecha de nacimiento', tipo: 'fecha', enTabla: true, ayuda: 'Se usa para la lista de cumpleaños' },
     { clave: 'celulaId', etiqueta: 'Iglesia en el hogar', tipo: 'relacion', relacion: 'celulas', enTabla: true, filtro: true },
     { clave: 'bautizado', etiqueta: 'Bautizado', tipo: 'booleano' },
@@ -321,7 +328,16 @@ export const INGRESOS: ConfigCrud = {
   campos: [
     { clave: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', requerido: true, enTabla: true, defecto: hoy },
     { clave: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: TIPO_INGRESO, enTabla: true, insignia: true, filtro: true },
-    { clave: 'origen', etiqueta: 'Origen', tipo: 'select', opciones: ORIGEN_INGRESO, enTabla: true, filtro: true },
+    {
+      clave: 'origen',
+      etiqueta: 'Origen',
+      tipo: 'select',
+      opciones: ORIGEN_INGRESO,
+      opcionesDesde: 'origenes-ingreso',
+      enTabla: true,
+      filtro: true,
+      ayuda: 'Puedes agregar más orígenes en la pestaña "Orígenes".',
+    },
     {
       clave: 'celulaId',
       etiqueta: 'Iglesia en el hogar',
@@ -385,10 +401,61 @@ export const EGRESOS: ConfigCrud = {
     { clave: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', requerido: true, enTabla: true, defecto: hoy },
     { clave: 'concepto', etiqueta: 'Concepto', tipo: 'texto', requerido: true, enTabla: true, completo: true },
     { clave: 'categoria', etiqueta: 'Categoría', tipo: 'select', opciones: CATEGORIA_EGRESO, enTabla: true, insignia: true, filtro: true },
-    { clave: 'beneficiario', etiqueta: 'Beneficiario / proveedor', tipo: 'texto', enTabla: true },
+    { clave: 'proveedorId', etiqueta: 'Proveedor registrado', tipo: 'relacion', relacion: 'proveedores', filtro: true },
+    { clave: 'beneficiario', etiqueta: 'Beneficiario (otro / nombre libre)', tipo: 'texto', enTabla: true },
+    {
+      clave: 'presupuestoId',
+      etiqueta: 'Sale del presupuesto',
+      tipo: 'relacion',
+      relacion: 'presupuestos',
+      ayuda: 'Si este gasto es parte de un presupuesto, elígelo para descontarlo de lo apartado.',
+    },
     { clave: 'metodo', etiqueta: 'Método', tipo: 'select', opciones: METODO_PAGO },
     { clave: 'comprobante', etiqueta: 'N.º de comprobante / factura', tipo: 'texto' },
     { clave: 'monto', etiqueta: 'Monto', tipo: 'moneda', requerido: true, enTabla: true },
+  ],
+};
+
+/** Orígenes de ingresos adicionales (además de Culto, Online, Iglesia en el hogar y Otro). */
+export const ORIGENES_INGRESO: ConfigCrud = {
+  coleccion: 'origenes-ingreso',
+  titulo: 'Orígenes de ingresos',
+  singular: 'Origen',
+  icono: 'alt_route',
+  modulo: 'tesoreria',
+  descripcion: 'Agrega de dónde más llegan ingresos (p. ej. Alquiler del salón, Campaña misionera, Kermés). Aparecerán en "Origen" al registrar un ingreso.',
+  campoPrincipal: 'nombre',
+  ordenarPor: 'nombre',
+  escribir: 'tesoreria',
+  borrar: 'tesoreria',
+  campos: [
+    { clave: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true, enTabla: true },
+    { clave: 'descripcion', etiqueta: 'Descripción', tipo: 'texto', enTabla: true, completo: true },
+    { clave: 'activo', etiqueta: 'Activo (desmárcalo para ocultarlo al registrar)', tipo: 'booleano', enTabla: true, defecto: true },
+  ],
+};
+
+/** Proveedores: tesorería y ventas los usan para compras y pagos. */
+export const PROVEEDORES: ConfigCrud = {
+  coleccion: 'proveedores',
+  titulo: 'Proveedores',
+  singular: 'Proveedor',
+  icono: 'local_shipping',
+  modulo: 'tesoreria',
+  descripcion: 'Empresas y personas que proveen productos o servicios a la iglesia.',
+  campoPrincipal: 'empresa',
+  ordenarPor: 'empresa',
+  escribir: ['tesoreria', 'ventas'],
+  borrar: ['tesoreria', 'ventas'],
+  campos: [
+    { clave: 'empresa', etiqueta: 'Nombre de la empresa', tipo: 'texto', requerido: true, enTabla: true },
+    { clave: 'encargado', etiqueta: 'Persona encargada', tipo: 'texto', enTabla: true },
+    { clave: 'celular', etiqueta: 'Celular', tipo: 'tel', enTabla: true },
+    { clave: 'rubro', etiqueta: 'A qué se dedica', tipo: 'texto', enTabla: true, ayuda: 'Ej.: Venta de garrafas, imprenta, sonido, alimentos' },
+    { clave: 'email', etiqueta: 'Correo', tipo: 'email' },
+    { clave: 'direccion', etiqueta: 'Dirección', tipo: 'texto', completo: true },
+    { clave: 'activo', etiqueta: 'Activo', tipo: 'booleano', enTabla: true, defecto: true },
+    { clave: 'notas', etiqueta: 'Notas', tipo: 'textarea' },
   ],
 };
 
@@ -407,6 +474,7 @@ export const PRODUCTOS: ConfigCrud = {
   campos: [
     { clave: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true, enTabla: true },
     { clave: 'precio', etiqueta: 'Precio', tipo: 'moneda', requerido: true, enTabla: true },
+    { clave: 'costo', etiqueta: 'Costo por unidad (opcional)', tipo: 'moneda', enTabla: true, ayuda: 'Lo que cuesta hacer o comprar cada unidad. Usa "Calcular precio" en Ventas.' },
     { clave: 'activo', etiqueta: 'Disponible para la venta', tipo: 'booleano', enTabla: true, defecto: true },
     { clave: 'descripcion', etiqueta: 'Descripción', tipo: 'textarea' },
   ],
@@ -419,11 +487,12 @@ export const PRESUPUESTOS: ConfigCrud = {
   icono: 'request_quote',
   modulo: 'tesoreria',
   descripcion: 'Montos planificados por categoría. Mes 0 = todo el año. Usa las mismas categorías que en pagos e ingresos para comparar en Reportes.',
-  campoPrincipal: 'categoria',
+  campoPrincipal: 'concepto',
   totalizar: 'montoPlanificado',
   escribir: 'tesoreria',
   borrar: 'tesoreria',
   campos: [
+    { clave: 'concepto', etiqueta: 'Nombre de la partida', tipo: 'texto', enTabla: true, completo: true, ayuda: 'Ej.: Campamento juvenil, Pintura del templo' },
     { clave: 'anio', etiqueta: 'Año', tipo: 'numero', requerido: true, enTabla: true, defecto: () => new Date().getFullYear() },
     { clave: 'mes', etiqueta: 'Mes (0 = anual)', tipo: 'numero', enTabla: true, defecto: 0 },
     { clave: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: opciones({ egreso: 'Egreso', ingreso: 'Ingreso' }, { egreso: 'rojo', ingreso: 'verde' }), enTabla: true, insignia: true, filtro: true },
@@ -436,6 +505,21 @@ export const PRESUPUESTOS: ConfigCrud = {
       filtro: true,
     },
     { clave: 'montoPlanificado', etiqueta: 'Monto planificado', tipo: 'moneda', requerido: true, enTabla: true },
+    {
+      clave: 'fuente',
+      etiqueta: '¿De dónde sale el dinero?',
+      tipo: 'select',
+      opciones: opciones(
+        { planificado: 'Solo presupuesto (meta, aún no se aparta)', fondos: 'De los fondos actuales (se aparta del saldo)' },
+        { planificado: 'gris', fondos: 'azul' },
+      ),
+      enTabla: true,
+      insignia: true,
+      filtro: true,
+      visibleSi: (m) => m['tipo'] !== 'ingreso',
+      ayuda: '"De los fondos" reserva ese dinero: deja de contarse como disponible hasta que se gaste o se cierre la partida.',
+    },
+    { clave: 'cerrado', etiqueta: 'Partida cerrada (libera lo que quedaba apartado)', tipo: 'booleano', enTabla: true },
     { clave: 'notas', etiqueta: 'Notas', tipo: 'textarea' },
   ],
 };
