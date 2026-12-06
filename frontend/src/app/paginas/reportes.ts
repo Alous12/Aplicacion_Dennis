@@ -6,7 +6,7 @@ import { ApiService } from '../core/api.service';
 import type { Opcion, Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { aISO, descargarCSV, MESES, moneda } from '../core/utilidades';
-import { CATEGORIA_EGRESO, ORIGEN_INGRESO, TIPO_INGRESO } from '../modulos.config';
+import { CATEGORIA_EGRESO, textoOrigen, TIPO_INGRESO } from '../modulos.config';
 
 interface Fila {
   clave: string;
@@ -198,6 +198,8 @@ export class Reportes {
   readonly anio = signal(new Date().getFullYear());
   readonly mes = signal(new Date().getMonth() + 1);
   readonly cargando = signal(true);
+  /** Orígenes de ingreso personalizados (pestaña "Orígenes"). */
+  private readonly origenes = signal<Registro[]>([]);
   private readonly datosAnio = signal({
     ingresos: [] as Registro[],
     egresos: [] as Registro[],
@@ -249,7 +251,18 @@ export class Reportes {
     const ingresosCelula = p.ingresos.filter((r) => r['origen'] === 'celula');
     const definiciones = [
       { titulo: 'Ingresos por tipo', icono: 'savings', tipo: 'ingreso', filas: conPresupuesto(agrupar(p.ingresos, 'tipo', 'monto', etiquetaDe(TIPO_INGRESO))) },
-      { titulo: 'Ingresos por origen', icono: 'call_split', tipo: 'ingreso', filas: agrupar(p.ingresos, 'origen', 'monto', etiquetaDe(ORIGEN_INGRESO)) },
+      {
+        titulo: 'Ingresos por origen',
+        icono: 'call_split',
+        tipo: 'ingreso',
+        // Agrupa por el texto visible: los orígenes escritos a mano y los personalizados aparecen con su nombre.
+        filas: agrupar(
+          p.ingresos.map((r) => ({ ...r, origenTexto: textoOrigen(r, this.origenes()) })),
+          'origenTexto',
+          'monto',
+          (v) => v,
+        ),
+      },
       {
         titulo: 'Ingresos por iglesia en el hogar',
         icono: 'diversity_3',
@@ -298,6 +311,7 @@ export class Reportes {
         this.api.listar('presupuestos'),
         this.api.listar('celulas', {}, true),
       ]);
+      this.origenes.set(await this.api.listar('origenes-ingreso', {}, true).catch(() => []));
       this.datosAnio.set({ ingresos, egresos, ventas, presupuestos: presupuestos.filter((p) => Number(p['anio']) === a), celulas });
     } catch (e) {
       this.notif.error(mensajeError(e));

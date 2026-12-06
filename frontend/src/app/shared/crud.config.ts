@@ -36,6 +36,15 @@ export interface Campo {
   ayuda?: string;
   /** Mostrar el campo en el formulario solo si se cumple la condición. */
   visibleSi?: (modelo: Record<string, any>) => boolean;
+  /** Cambia el texto que se muestra en la tabla (p. ej. el origen escrito a mano en vez de "Otro"). */
+  textoCelda?: (registro: Registro, texto: string) => string;
+}
+
+/** Botón de encendido/apagado en cada fila (p. ej. producto visible / oculto). */
+export interface Alternar {
+  campo: string;
+  si: { icono: string; etiqueta: string; aviso: string };
+  no: { icono: string; etiqueta: string; aviso: string };
 }
 
 export interface AccionExtra {
@@ -69,6 +78,8 @@ export interface ConfigCrud {
   /** Orden por defecto en el cliente cuando no hay campo de fecha. */
   ordenarPor?: string;
   acciones?: AccionExtra[];
+  /** Botón para activar/desactivar un campo booleano directamente desde la tabla (requiere permiso de edición). */
+  alternar?: Alternar;
 }
 
 export function opciones(pares: Record<string, string>, colores: Record<string, Opcion['color']> = {}): Opcion[] {

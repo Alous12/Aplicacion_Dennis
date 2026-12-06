@@ -336,6 +336,7 @@ modulos.use(
       fecha,
       tipo: opcion(['diezmo', 'ofrenda', 'ofrenda_especial', 'donacion', 'otro'], 'ofrenda'),
       origen: z.string().trim().min(1).max(100).optional().default('culto'), // fijo (celula = iglesia en el hogar) o id de origenesIngreso
+      origenDetalle: texto(100), // con origen 'otro': lo que escribe quien registra (tesorería)
       celulaId: texto(100),
       eventoId: texto(100),
       personaId: texto(100),
@@ -347,13 +348,16 @@ modulos.use(
     preparar: async (datos, req, esNuevo) => {
       if (await tienePermiso(req, 'tesoreria')) {
         await validarOrigen(String(datos.origen));
+        // 'Otro' es un campo de escritura: hay que decir cuál es el origen.
+        if (datos.origen === 'otro' && !String(datos.origenDetalle ?? '').trim()) throw new HttpError(400, 'Escribe el origen del ingreso');
+        if (datos.origen !== 'otro') datos = { ...datos, origenDetalle: '' };
         if (datos.origen !== 'celula') datos = { ...datos, celulaId: '' };
         // Si no se eligió, se usa la iglesia en el hogar de quien registra.
         else if (!datos.celulaId) datos = { ...datos, celulaId: (await contexto(req)).celulaId };
         if (datos.origen === 'celula' && !datos.celulaId) throw new HttpError(400, 'Elige la iglesia en el hogar');
       } else {
         // Sin permiso de tesorería solo se registran ingresos de SU iglesia en el hogar, sin importar lo que envíe.
-        datos = { ...datos, origen: 'celula', celulaId: await hogarPropio(req), eventoId: '' };
+        datos = { ...datos, origen: 'celula', origenDetalle: '', celulaId: await hogarPropio(req), eventoId: '' };
       }
       return esNuevo ? { ...datos, numeroRecibo: await siguienteRecibo() } : datos;
     },

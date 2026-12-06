@@ -6,7 +6,7 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import type { Opcion, Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
-import { descargarCSV, fechaCorta, moneda, nombreCompleto, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
+import { descargarCSV, fechaCorta, moneda, nombreCompleto, primerDiaMes, sinMeta, ultimoDiaMes } from '../core/utilidades';
 import type { Campo, ConfigCrud } from './crud.config';
 import { FormularioCampos } from './formulario-campos';
 import { Modal } from './modal';
@@ -22,6 +22,21 @@ const normalizar = (s: string) =>
   selector: 'app-crud-pagina',
   imports: [FormsModule, RouterLink, Modal, FormularioCampos],
   host: { '[style.--modulo]': 'colorModulo()' },
+  styles: `
+    .alternar {
+      min-width: 112px;
+      justify-content: center;
+      color: var(--texto-2);
+      &.encendido {
+        color: #15803d;
+        border-color: color-mix(in srgb, #15803d 40%, transparent);
+        background: color-mix(in srgb, #15803d 8%, transparent);
+      }
+    }
+    tr.apagado td:not(.acciones-celda) {
+      opacity: 0.55;
+    }
+  `,
   template: `
     @let c = config();
     <div class="pagina">
@@ -83,7 +98,7 @@ const normalizar = (s: string) =>
             </thead>
             <tbody>
               @for (it of filtrados(); track it.id) {
-                <tr>
+                <tr [class.apagado]="c.alternar && it[c.alternar.campo] === false">
                   @for (campo of columnas(); track campo.clave) {
                     @let v = celda(it, campo);
                     <td
@@ -100,6 +115,21 @@ const normalizar = (s: string) =>
                     </td>
                   }
                   <td class="acciones-celda">
+                    @if (c.alternar && puedeEditar()) {
+                      @let encendido = it[c.alternar.campo] !== false;
+                      @let estado = encendido ? c.alternar.si : c.alternar.no;
+                      <button
+                        class="btn alternar"
+                        type="button"
+                        [class.encendido]="encendido"
+                        [attr.aria-pressed]="encendido"
+                        [title]="encendido ? 'Toca para ocultarlo' : 'Toca para mostrarlo'"
+                        [disabled]="alternando() === it.id"
+                        (click)="alternar(it)"
+                      >
+                        <span class="icono">{{ estado.icono }}</span> {{ estado.etiqueta }}
+                      </button>
+                    }
                     @for (a of c.acciones ?? []; track a.etiqueta) {
                       @if (!a.visibleSi || a.visibleSi(it)) {
                         <a class="btn btn-icono" [routerLink]="a.ruta ? a.ruta(it) : null" [title]="a.etiqueta" [attr.aria-label]="a.etiqueta">
@@ -163,6 +193,8 @@ export class CrudPagina {
   readonly hasta = signal('');
   readonly modalAbierto = signal(false);
   readonly guardando = signal(false);
+  /** Id del registro cuyo botón de visible/oculto se está guardando. */
+  readonly alternando = signal<string | null>(null);
   borrador: Record<string, any> = {};
 
   readonly colorModulo = computed(() => `var(--c-${this.config().modulo})`);
@@ -250,6 +282,11 @@ export class CrudPagina {
   }
 
   celda(it: Registro, campo: Campo): { texto: string; insignia?: boolean; color?: string } {
+    const r = this.celdaBase(it, campo);
+    return campo.textoCelda ? { ...r, texto: campo.textoCelda(it, r.texto) } : r;
+  }
+
+  private celdaBase(it: Registro, campo: Campo): { texto: string; insignia?: boolean; color?: string } {
     const v = it[campo.clave];
     switch (campo.tipo) {
       case 'select': {
@@ -331,6 +368,22 @@ export class CrudPagina {
       this.items.update((l) => l.filter((x) => x.id !== it.id));
     } catch (e) {
       this.notif.error(mensajeError(e));
+    }
+  }
+
+  /** Activa o desactiva el campo (p. ej. visible / oculto) sin abrir el formulario. */
+  async alternar(it: Registro) {
+    const a = this.config().alternar!;
+    const nuevo = it[a.campo] === false;
+    this.alternando.set(it.id);
+    try {
+      const r = await this.api.actualizar(this.config().coleccion, it.id, { ...sinMeta(it), [a.campo]: nuevo });
+      this.items.update((l) => l.map((x) => (x.id === it.id ? { ...x, ...r } : x)));
+      this.notif.exito(nuevo ? a.si.aviso : a.no.aviso);
+    } catch (e) {
+      this.notif.error(mensajeError(e));
+    } finally {
+      this.alternando.set(null);
     }
   }
 

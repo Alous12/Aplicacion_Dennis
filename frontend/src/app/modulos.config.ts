@@ -1,3 +1,4 @@
+import type { Registro } from './core/modelos';
 import type { Acceso } from './core/permisos';
 import { hoy } from './core/utilidades';
 import { opciones, type ConfigCrud } from './shared/crud.config';
@@ -65,7 +66,14 @@ export const TIPO_INGRESO = opciones(
   { diezmo: 'Diezmo', ofrenda: 'Ofrenda', ofrenda_especial: 'Ofrenda especial', donacion: 'Donación', otro: 'Otro' },
   { diezmo: 'azul', ofrenda: 'verde', ofrenda_especial: 'morado', donacion: 'ambar', otro: 'gris' },
 );
-export const ORIGEN_INGRESO = opciones({ culto: 'Culto', online: 'Online', celula: 'Iglesia en el hogar', otro: 'Otro' });
+export const ORIGEN_INGRESO = opciones({ culto: 'Culto', online: 'Online', celula: 'Iglesia en el hogar', otro: 'Otro (escribir)' });
+
+/** Texto del origen de un ingreso: con "Otro" se muestra lo que se escribió; con uno personalizado, su nombre. */
+export function textoOrigen(r: Registro, personalizados: Registro[] = []): string {
+  const o = String(r['origen'] ?? '');
+  if (o === 'otro') return String(r['origenDetalle'] || 'Otro');
+  return ORIGEN_INGRESO.find((x) => x.valor === o)?.etiqueta ?? String(personalizados.find((p) => p.id === o)?.['nombre'] ?? o);
+}
 export const METODO_PAGO = opciones({ efectivo: 'Efectivo', transferencia: 'Transferencia', qr: 'QR' });
 export const CATEGORIA_EGRESO = opciones(
   {
@@ -336,7 +344,17 @@ export const INGRESOS: ConfigCrud = {
       opcionesDesde: 'origenes-ingreso',
       enTabla: true,
       filtro: true,
-      ayuda: 'Puedes agregar más orígenes en la pestaña "Orígenes".',
+      ayuda: 'Elige "Otro (escribir)" para escribir el origen, o agrega orígenes fijos en la pestaña "Orígenes".',
+      // En la tabla se ve lo que se escribió en vez de "Otro".
+      textoCelda: (r, t) => (r['origen'] === 'otro' && r['origenDetalle'] ? String(r['origenDetalle']) : t),
+    },
+    {
+      clave: 'origenDetalle',
+      etiqueta: 'Escribe el origen',
+      tipo: 'texto',
+      requerido: true,
+      visibleSi: (m) => m['origen'] === 'otro',
+      ayuda: 'Ej.: Venta de garaje, Aporte de la misión, Alquiler del salón',
     },
     {
       clave: 'celulaId',
@@ -466,7 +484,12 @@ export const PRODUCTOS: ConfigCrud = {
   singular: 'Producto',
   icono: 'sell',
   modulo: 'ventas',
-  descripcion: 'Productos que se pueden vender. Desactiva un producto para ocultarlo en ventas sin borrar su historial.',
+  descripcion: 'Productos que se pueden vender. Usa el botón Visible / Oculto para quitar un producto de las ventas sin borrar su historial.',
+  alternar: {
+    campo: 'activo',
+    si: { icono: 'visibility', etiqueta: 'Visible', aviso: 'El producto ahora aparece en ventas y pedidos' },
+    no: { icono: 'visibility_off', etiqueta: 'Oculto', aviso: 'El producto ya no aparece en ventas ni pedidos' },
+  },
   campoPrincipal: 'nombre',
   ordenarPor: 'nombre',
   escribir: 'ventas',
@@ -475,7 +498,7 @@ export const PRODUCTOS: ConfigCrud = {
     { clave: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true, enTabla: true },
     { clave: 'precio', etiqueta: 'Precio', tipo: 'moneda', requerido: true, enTabla: true },
     { clave: 'costo', etiqueta: 'Costo por unidad (opcional)', tipo: 'moneda', enTabla: true, ayuda: 'Lo que cuesta hacer o comprar cada unidad. Usa "Calcular precio" en Ventas.' },
-    { clave: 'activo', etiqueta: 'Disponible para la venta', tipo: 'booleano', enTabla: true, defecto: true },
+    { clave: 'activo', etiqueta: 'Visible en ventas y pedidos', tipo: 'booleano', defecto: true },
     { clave: 'descripcion', etiqueta: 'Descripción', tipo: 'textarea' },
   ],
 };
