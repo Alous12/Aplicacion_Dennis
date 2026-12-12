@@ -11,6 +11,7 @@ import {
   MANTENIMIENTOS,
   MINISTERIOS,
   ORIGENES_INGRESO,
+  TIPOS_INGRESO,
   PERSONAS,
   PRODUCTOS,
   PROVEEDORES,
@@ -56,7 +57,26 @@ export const routes: Routes = [
       { path: 'eventos/:id', title: 'Evento', loadComponent: () => import('./paginas/evento-detalle').then((m) => m.EventoDetalle) },
 
       // Ministerios & Voluntarios
-      { path: 'ministerios', title: 'Ministerios', component: CrudPagina, data: { config: MINISTERIOS } },
+      {
+        path: 'ministerios',
+        component: PaginaPestanas,
+        data: {
+          modulo: 'ministerios',
+          pestanas: [
+            { ruta: 'lista', etiqueta: 'Ministerios', icono: 'volunteer_activism' },
+            { ruta: 'necesidades', etiqueta: 'Necesidades', icono: 'priority_high' },
+            { ruta: 'servidores', etiqueta: 'Servidores', icono: 'groups' },
+          ],
+        },
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'lista' },
+          { path: 'lista', title: 'Ministerios', component: CrudPagina, data: { config: MINISTERIOS } },
+          { path: 'necesidades', title: 'Necesidades', loadComponent: () => import('./paginas/necesidades').then((m) => m.Necesidades) },
+          { path: 'necesidades/:id', title: 'Necesidades', loadComponent: () => import('./paginas/necesidades').then((m) => m.Necesidades) },
+          { path: 'servidores', title: 'Servidores', loadComponent: () => import('./paginas/servidores').then((m) => m.Servidores) },
+          { path: 'servidores/:id', title: 'Servidores', loadComponent: () => import('./paginas/servidores').then((m) => m.Servidores) },
+        ],
+      },
       { path: 'voluntarios', title: 'Voluntarios', component: CrudPagina, data: { config: VOLUNTARIOS } },
 
       // Gestión de Recursos
@@ -102,6 +122,7 @@ export const routes: Routes = [
             { ruta: 'recurrentes', etiqueta: 'Pagos recurrentes', icono: 'event_repeat' },
             { ruta: 'libro', etiqueta: 'Registro contable', icono: 'menu_book' },
             { ruta: 'presupuesto', etiqueta: 'Presupuesto', icono: 'request_quote' },
+            { ruta: 'tipos', etiqueta: 'Tipos', icono: 'category' },
             { ruta: 'origenes', etiqueta: 'Orígenes', icono: 'alt_route' },
             { ruta: 'reportes', etiqueta: 'Reportes', icono: 'bar_chart' },
           ],
@@ -113,6 +134,7 @@ export const routes: Routes = [
           { path: 'recurrentes', title: 'Pagos recurrentes', loadComponent: () => import('./paginas/pagos-recurrentes').then((m) => m.PagosRecurrentes) },
           { path: 'libro', title: 'Registro contable', loadComponent: () => import('./paginas/libro-contable').then((m) => m.LibroContable) },
           { path: 'presupuesto', title: 'Presupuesto', loadComponent: () => import('./paginas/presupuesto').then((m) => m.Presupuesto) },
+          { path: 'tipos', title: 'Tipos de ingreso', component: CrudPagina, data: { config: TIPOS_INGRESO } },
           { path: 'origenes', title: 'Orígenes de ingresos', component: CrudPagina, data: { config: ORIGENES_INGRESO } },
           { path: 'reportes', title: 'Reportes financieros', loadComponent: () => import('./paginas/reportes').then((m) => m.Reportes) },
         ],

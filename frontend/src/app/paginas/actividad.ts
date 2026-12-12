@@ -31,6 +31,8 @@ const COLECCIONES: Record<string, string> = {
   tareas: 'Tareas',
   proveedores: 'Proveedores',
   origenesIngreso: 'Orígenes de ingreso',
+  tiposIngreso: 'Tipos de ingreso',
+  necesidades: 'Necesidades',
 };
 
 /** Registro de actividad sensible (solo administrador): quién eliminó o cambió qué y cuándo. */

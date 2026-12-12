@@ -6,10 +6,11 @@ import type { Registro } from '../core/modelos';
 import { diasHasta, fechaLarga, hoy, moneda, nombreCompleto, primerDiaMes, proximoCumpleanos, textoDias, ultimoDiaMes } from '../core/utilidades';
 import { TIPO_EVENTO } from '../modulos.config';
 import { ResumenFinanzasTarjeta } from '../shared/resumen-finanzas';
+import { SemaforoNecesidades } from '../shared/semaforo-necesidades';
 
 @Component({
   selector: 'app-inicio',
-  imports: [RouterLink, ResumenFinanzasTarjeta],
+  imports: [RouterLink, ResumenFinanzasTarjeta, SemaforoNecesidades],
   styles: `
     .aviso-tareas {
       display: inline-flex;
@@ -88,6 +89,14 @@ import { ResumenFinanzasTarjeta } from '../shared/resumen-finanzas';
           <div class="mb">
             <app-resumen-finanzas />
           </div>
+        }
+
+        @if (ministerios().length) {
+          <section class="tarjeta mb" style="--modulo: var(--c-ministerios)">
+            <div class="tarjeta-titulo"><span class="icono">traffic</span> Necesidades por ministerio</div>
+            <app-semaforo-necesidades [ministerios]="ministerios()" [necesidades]="necesidades()" />
+            <a class="btn btn-texto mt" routerLink="/ministerios/necesidades">Ver necesidades <span class="icono">chevron_right</span></a>
+          </section>
         }
 
         @if (avisosPago().length) {
@@ -185,6 +194,8 @@ export class Inicio {
   readonly egresos = signal<Registro[]>([]);
   readonly ventas = signal<Registro[]>([]);
   readonly recurrentes = signal<Registro[]>([]);
+  readonly ministerios = signal<Registro[]>([]);
+  readonly necesidades = signal<Registro[]>([]);
   readonly textoDias = textoDias;
 
   readonly fechaHoy = fechaLarga(hoy());
@@ -234,11 +245,15 @@ export class Inicio {
   private async cargar() {
     const mes = { desde: primerDiaMes(), hasta: ultimoDiaMes() };
     const seguro = (p: Promise<Registro[]>) => p.catch(() => [] as Registro[]);
-    const [personas, eventos, ventas] = await Promise.all([
+    const [personas, eventos, ventas, ministerios, necesidades] = await Promise.all([
       seguro(this.api.listar('personas', {}, true)),
       seguro(this.api.listar('eventos', { desde: hoy() })),
       seguro(this.api.listar('ventas', mes)),
+      seguro(this.api.listar('ministerios')),
+      seguro(this.api.listar('necesidades')),
     ]);
+    this.ministerios.set(ministerios);
+    this.necesidades.set(necesidades);
     this.personas.set(personas);
     this.eventos.set(eventos);
     this.ventas.set(ventas);

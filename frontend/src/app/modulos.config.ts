@@ -1,7 +1,7 @@
 import type { Registro } from './core/modelos';
 import type { Acceso } from './core/permisos';
 import { hoy } from './core/utilidades';
-import { opciones, type ConfigCrud } from './shared/crud.config';
+import { opciones, type Campo, type ConfigCrud } from './shared/crud.config';
 
 /** Permisos: deben coincidir con backend/src/routes/modulos.ts ('todos' o el permiso de la categoría). */
 const TODOS: Acceso = 'todos';
@@ -63,10 +63,40 @@ export const ESTADO_VOLUNTARIO = opciones(
 );
 
 export const TIPO_INGRESO = opciones(
-  { diezmo: 'Diezmo', ofrenda: 'Ofrenda', ofrenda_especial: 'Ofrenda especial', donacion: 'Donación', otro: 'Otro' },
+  { diezmo: 'Diezmo', ofrenda: 'Ofrenda', ofrenda_especial: 'Ofrenda especial', donacion: 'Donación', otro: 'Otro (escribir)' },
   { diezmo: 'azul', ofrenda: 'verde', ofrenda_especial: 'morado', donacion: 'ambar', otro: 'gris' },
 );
 export const ORIGEN_INGRESO = opciones({ culto: 'Culto', online: 'Online', celula: 'Iglesia en el hogar', otro: 'Otro (escribir)' });
+
+/** Texto del tipo de un ingreso: con "Otro" se muestra lo que se escribió; con uno personalizado, su nombre. */
+export function textoTipo(r: Registro, personalizados: Registro[] = []): string {
+  const t = String(r['tipo'] ?? '');
+  if (t === 'otro') return String(r['tipoDetalle'] || 'Otro');
+  return TIPO_INGRESO.find((x) => x.valor === t)?.etiqueta ?? String(personalizados.find((p) => p.id === t)?.['nombre'] ?? t);
+}
+
+/** Campos "Tipo" + "Escribe el tipo" de los ingresos (lista editable en la pestaña "Tipos"). */
+const CAMPOS_TIPO_INGRESO: Campo[] = [
+  {
+    clave: 'tipo',
+    etiqueta: 'Tipo',
+    tipo: 'select',
+    opciones: TIPO_INGRESO,
+    opcionesDesde: 'tipos-ingreso',
+    enTabla: true,
+    insignia: true,
+    filtro: true,
+    textoCelda: (r, t) => (r['tipo'] === 'otro' && r['tipoDetalle'] ? String(r['tipoDetalle']) : t),
+  },
+  {
+    clave: 'tipoDetalle',
+    etiqueta: 'Escribe el tipo',
+    tipo: 'texto',
+    requerido: true,
+    visibleSi: (m) => m['tipo'] === 'otro',
+    ayuda: 'Ej.: Primicias, Pro templo, Ofrenda misionera',
+  },
+];
 
 /** Texto del origen de un ingreso: con "Otro" se muestra lo que se escribió; con uno personalizado, su nombre. */
 export function textoOrigen(r: Registro, personalizados: Registro[] = []): string {
@@ -175,17 +205,28 @@ export const MINISTERIOS: ConfigCrud = {
   singular: 'Ministerio',
   icono: 'volunteer_activism',
   modulo: 'ministerios',
-  descripcion: 'Identificación de necesidades y convocatoria de voluntarios por ministerio.',
+  descripcion: 'Ministerios de la iglesia. Las necesidades se anotan una por una en la pestaña "Necesidades" y las personas que sirven, en "Servidores".',
   campoPrincipal: 'nombre',
   ordenarPor: 'nombre',
   escribir: 'ministerios',
   borrar: 'ministerios',
+  acciones: [
+    { icono: 'priority_high', etiqueta: 'Necesidades', ruta: (r) => ['/ministerios/necesidades', r.id] },
+    { icono: 'groups', etiqueta: 'Servidores', ruta: (r) => ['/ministerios/servidores', r.id] },
+  ],
   campos: [
     { clave: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true, enTabla: true },
     { clave: 'lider', etiqueta: 'Líder', tipo: 'texto', enTabla: true },
     { clave: 'voluntariosRequeridos', etiqueta: 'Voluntarios requeridos', tipo: 'numero', enTabla: true },
     { clave: 'convocatoriaAbierta', etiqueta: 'Convocatoria abierta', tipo: 'booleano', enTabla: true },
-    { clave: 'necesidades', etiqueta: 'Necesidades identificadas', tipo: 'textarea' },
+    // Texto general de antes: solo se muestra si tenía algo (ahora las necesidades se anotan una por una).
+    {
+      clave: 'necesidades',
+      etiqueta: 'Necesidades anteriores (texto general)',
+      tipo: 'textarea',
+      visibleSi: (m) => !!m['necesidades'],
+      ayuda: 'Pásalas a la pestaña "Necesidades" (una por una) y borra este texto.',
+    },
     { clave: 'descripcion', etiqueta: 'Descripción', tipo: 'textarea' },
   ],
 };
@@ -335,7 +376,7 @@ export const INGRESOS: ConfigCrud = {
   acciones: [{ icono: 'receipt_long', etiqueta: 'Ver recibo', ruta: (r) => ['/tesoreria/recibo', r.id] }],
   campos: [
     { clave: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', requerido: true, enTabla: true, defecto: hoy },
-    { clave: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: TIPO_INGRESO, enTabla: true, insignia: true, filtro: true },
+    ...CAMPOS_TIPO_INGRESO,
     {
       clave: 'origen',
       etiqueta: 'Origen',
@@ -394,7 +435,7 @@ export const INGRESOS_HOGAR: ConfigCrud = {
   acciones: [{ icono: 'receipt_long', etiqueta: 'Ver recibo', ruta: (r) => ['/tesoreria/recibo', r.id] }],
   campos: [
     { clave: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', requerido: true, enTabla: true, defecto: hoy },
-    { clave: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: TIPO_INGRESO, enTabla: true, insignia: true, filtro: true },
+    ...CAMPOS_TIPO_INGRESO,
     { clave: 'metodo', etiqueta: 'Método', tipo: 'select', opciones: METODO_PAGO, enTabla: true },
     { clave: 'monto', etiqueta: 'Monto', tipo: 'moneda', requerido: true, enTabla: true },
     { clave: 'personaId', etiqueta: 'Donante (persona registrada)', tipo: 'relacion', relacion: 'personas' },
@@ -431,6 +472,30 @@ export const EGRESOS: ConfigCrud = {
     { clave: 'metodo', etiqueta: 'Método', tipo: 'select', opciones: METODO_PAGO },
     { clave: 'comprobante', etiqueta: 'N.º de comprobante / factura', tipo: 'texto' },
     { clave: 'monto', etiqueta: 'Monto', tipo: 'moneda', requerido: true, enTabla: true },
+  ],
+};
+
+/** Tipos de ingreso adicionales (además de Diezmo, Ofrenda, Ofrenda especial, Donación y Otro). */
+export const TIPOS_INGRESO: ConfigCrud = {
+  coleccion: 'tipos-ingreso',
+  titulo: 'Tipos de ingreso',
+  singular: 'Tipo',
+  icono: 'category',
+  modulo: 'tesoreria',
+  descripcion: 'Agrega más tipos (p. ej. Primicias, Pro templo, Ofrenda misionera). Aparecerán en "Tipo" al registrar un ingreso.',
+  campoPrincipal: 'nombre',
+  ordenarPor: 'nombre',
+  escribir: 'tesoreria',
+  borrar: 'tesoreria',
+  alternar: {
+    campo: 'activo',
+    si: { icono: 'visibility', etiqueta: 'Visible', aviso: 'El tipo aparece al registrar ingresos' },
+    no: { icono: 'visibility_off', etiqueta: 'Oculto', aviso: 'El tipo ya no aparece al registrar ingresos' },
+  },
+  campos: [
+    { clave: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true, enTabla: true },
+    { clave: 'descripcion', etiqueta: 'Descripción', tipo: 'texto', enTabla: true, completo: true },
+    { clave: 'activo', etiqueta: 'Visible al registrar ingresos', tipo: 'booleano', defecto: true },
   ],
 };
 
@@ -524,6 +589,7 @@ export const PRESUPUESTOS: ConfigCrud = {
       etiqueta: 'Categoría',
       tipo: 'select',
       opciones: [...CATEGORIA_EGRESO, ...TIPO_INGRESO.filter((o) => o.valor !== 'otro'), { valor: 'ventas', etiqueta: 'Ventas' }],
+      opcionesDesde: 'tipos-ingreso',
       enTabla: true,
       filtro: true,
     },

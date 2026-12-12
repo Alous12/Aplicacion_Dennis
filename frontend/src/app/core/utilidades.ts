@@ -22,6 +22,11 @@ export function aISO(d: Date): string {
 
 /** Convierte 'AAAA-MM-DD' en Date local (sin desfase de zona horaria). */
 export function deISO(iso: string): Date {
+  // Fecha con hora (p. ej. creadoEn "2026-12-12T20:57:00Z"): se toma el día en la hora local.
+  if (iso.includes('T')) {
+    const f = new Date(iso);
+    if (!Number.isNaN(f.getTime())) return new Date(f.getFullYear(), f.getMonth(), f.getDate());
+  }
   const [a, m, d] = iso.split('-').map(Number);
   return new Date(a, (m || 1) - 1, d || 1);
 }

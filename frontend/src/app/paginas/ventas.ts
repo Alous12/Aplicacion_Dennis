@@ -81,6 +81,10 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
               }
             </div>
             @if (carrito().length) {
+              <div class="carrito-cabecera completo">
+                <span class="texto-2 pequeno">{{ unidadesCarrito() }} unidad{{ unidadesCarrito() === 1 ? '' : 'es' }} en el carrito</span>
+                <button type="button" class="btn btn-peligro btn-chico" (click)="limpiarCarrito()"><span class="icono">remove_shopping_cart</span> Limpiar carrito</button>
+              </div>
               <ul class="carrito completo">
                 @for (it of carrito(); track it.productoId) {
                   <li>
@@ -91,6 +95,9 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
                       <button type="button" class="btn btn-icono" (click)="cambiarCantidad(it.productoId, 1)" aria-label="Agregar uno"><span class="icono">add</span></button>
                     </span>
                     <strong class="subtotal">{{ moneda(it.precio * it.cantidad) }}</strong>
+                    <button type="button" class="btn btn-icono" (click)="fijarCantidad(it.productoId, 0)" [attr.aria-label]="'Quitar ' + it.nombre + ' del carrito'" title="Quitar del carrito">
+                      <span class="icono rojo-texto">close</span>
+                    </button>
                   </li>
                 }
               </ul>
@@ -339,11 +346,19 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
         Anota cuántas unidades hay de cada producto al empezar (p. ej. 80 platos). Así sabrás cuánto se vendió y cuánto queda, y el balance sale solo.
         Deja 0 en los que no quieras controlar.
       </p>
+      <div class="stock-acciones">
+        <button type="button" class="btn btn-peligro btn-chico" (click)="limpiarStock()" [disabled]="!hayStockBorrador()"><span class="icono">clear_all</span> Poner todo en 0</button>
+      </div>
       <ul class="lista-simple">
         @for (p of stockBorrador; track p.id) {
           <li>
             <span>{{ p.nombre }} @if (p.vendidos) {<span class="texto-2 pequeno">· vendidos {{ p.vendidos }}</span>}</span>
-            <input class="control stock-input" type="number" min="0" inputmode="numeric" [(ngModel)]="p.stockInicial" [attr.aria-label]="'Cantidad inicial de ' + p.nombre" />
+            <span class="stock-fila">
+              <input class="control stock-input" type="number" min="0" inputmode="numeric" [(ngModel)]="p.stockInicial" [attr.aria-label]="'Cantidad inicial de ' + p.nombre" />
+              <button type="button" class="btn btn-icono" (click)="p.stockInicial = 0" [disabled]="!p.stockInicial" [attr.aria-label]="'Poner en 0 ' + p.nombre" title="Poner en 0">
+                <span class="icono">backspace</span>
+              </button>
+            </span>
           </li>
         }
       </ul>
@@ -537,6 +552,27 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
         place-items: center;
       }
     }
+    .carrito-cabecera {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .btn-chico {
+      padding: 5px 10px;
+      font-size: 0.85rem;
+      .icono { font-size: 18px; }
+    }
+    .stock-acciones {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 6px;
+    }
+    .stock-fila {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
     .carrito {
       list-style: none;
       margin: 0;
@@ -545,7 +581,7 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
       gap: 6px;
       li {
         display: grid;
-        grid-template-columns: 1fr auto auto;
+        grid-template-columns: 1fr auto auto auto;
         align-items: center;
         gap: 8px;
         padding: 6px 0;
@@ -739,6 +775,24 @@ export class Ventas {
 
   cambiarCantidad(id: string, delta: number) {
     this.fijarCantidad(id, this.enCarrito(id) + delta);
+  }
+
+  /** Unidades en el carrito (suma de cantidades). */
+  unidadesCarrito() {
+    return this.carrito().reduce((s, it) => s + it.cantidad, 0);
+  }
+
+  limpiarCarrito() {
+    this.carrito.set([]);
+  }
+
+  hayStockBorrador() {
+    return this.stockBorrador.some((p) => Number(p.stockInicial) > 0);
+  }
+
+  /** Registro inicial: deja todas las cantidades en 0 de una vez. */
+  limpiarStock() {
+    for (const p of this.stockBorrador) p.stockInicial = 0;
   }
 
   fijarCantidad(id: string, valor: unknown) {

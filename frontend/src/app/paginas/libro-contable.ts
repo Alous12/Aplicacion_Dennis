@@ -7,7 +7,7 @@ import { ApiService } from '../core/api.service';
 import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { aISO, deISO, descargarCSV, fechaCorta, fechaLarga, moneda, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
-import { CATEGORIA_EGRESO, TIPO_INGRESO } from '../modulos.config';
+import { CATEGORIA_EGRESO, textoTipo } from '../modulos.config';
 
 interface Movimiento {
   id: string;
@@ -108,6 +108,8 @@ export class LibroContable {
   hasta = ultimoDiaMes();
   readonly incluirVentas = signal(true);
   readonly cargando = signal(true);
+  /** Tipos de ingreso personalizados, para mostrar su nombre. */
+  private readonly tipos = signal<Registro[]>([]);
   private readonly datos = signal({ ingresos: [] as Registro[], egresos: [] as Registro[], ventas: [] as Registro[] });
   private readonly previos = signal({ ingresos: 0, egresos: 0, ventas: 0 });
 
@@ -123,7 +125,7 @@ export class LibroContable {
       ...d.ingresos.map((r) => ({
         id: 'i' + r.id,
         fecha: r['fecha'],
-        concepto: `${etiqueta(TIPO_INGRESO, r['tipo'])}${r['numeroRecibo'] ? ' · Recibo N.º ' + r['numeroRecibo'] : ''}${r['descripcion'] ? ' · ' + r['descripcion'] : ''}`,
+        concepto: `${textoTipo(r, this.tipos())}${r['numeroRecibo'] ? ' · Recibo N.º ' + r['numeroRecibo'] : ''}${r['descripcion'] ? ' · ' + r['descripcion'] : ''}`,
         categoria: 'Ingreso',
         ingreso: Number(r['monto']) || 0,
         egreso: 0,
@@ -164,6 +166,10 @@ export class LibroContable {
 
   constructor() {
     this.cargar();
+    this.api
+      .listar('tipos-ingreso', {}, true)
+      .then((l) => this.tipos.set(l))
+      .catch(() => {});
   }
 
   async cargar() {

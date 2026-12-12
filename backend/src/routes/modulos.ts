@@ -19,6 +19,9 @@ const ids = z.array(z.string().max(100)).max(2000).optional().default([]);
 const opcion = <T extends [string, ...string[]]>(valores: T, porDefecto: T[number]) =>
   z.enum(valores).optional().default(porDefecto as never);
 
+/** Fecha de hoy AAAA-MM-DD (hora de Bolivia, UTC-4). */
+const hoyISO = () => new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10);
+
 // ───────── Permisos por módulo ─────────
 // 'todos' = cualquier usuario con sesión; si no, el permiso que debe tener su categoría (ver lib/permisos.ts).
 const TODOS: Acceso = 'todos';
@@ -138,6 +141,46 @@ modulos.use(
       feedback: texto(1000),
       reconocimiento: texto(300),
     }),
+  }),
+);
+
+// ───────── Necesidades de cada ministerio (una por una) ─────────
+// Cualquiera puede anotar una necesidad; marcarla como resuelta, editarla o eliminarla requiere el permiso "ministerios".
+modulos.patch('/necesidades/:id/estado', async (req, res) => {
+  if (!(await tienePermiso(req, 'ministerios'))) throw new HttpError(403, 'No tienes permiso para marcar necesidades como resueltas');
+  const { estado } = z.object({ estado: z.enum(['pendiente', 'resuelta']) }).parse(req.body);
+  const ref = db.collection('necesidades').doc(String(req.params.id));
+  if (!(await ref.get()).exists) throw new HttpError(404, 'No encontrado');
+  const cambios =
+    estado === 'resuelta'
+      ? { estado, resueltaPor: req.usuario!.email, resueltaEn: hoyISO() }
+      : { estado, resueltaPor: '', resueltaEn: '' };
+  await ref.update({ ...cambios, actualizadoPor: req.usuario!.email, actualizadoEn: FieldValue.serverTimestamp() });
+  res.json({ id: ref.id, ...cambios });
+});
+
+modulos.use(
+  '/necesidades',
+  crearCrud({
+    coleccion: 'necesidades',
+    leer: TODOS,
+    escribir: TODOS,
+    editar: 'ministerios',
+    borrar: 'ministerios',
+    esquema: z.object({
+      ministerioId: requerido(100),
+      titulo: z.string().trim().min(2, 'Describe la necesidad').max(150),
+      descripcion: texto(1000),
+      prioridad: opcion(['baja', 'media', 'alta'], 'media'),
+      estado: opcion(['pendiente', 'resuelta'], 'pendiente'),
+    }),
+    preparar: async (datos, _req, esNuevo, previo) => {
+      if (!(await db.collection('ministerios').doc(String(datos.ministerioId)).get()).exists) {
+        throw new HttpError(400, 'El ministerio no existe');
+      }
+      // El estado solo cambia con el botón "Resuelta" (PATCH /necesidades/:id/estado).
+      return { ...datos, estado: esNuevo ? 'pendiente' : (previo?.estado ?? 'pendiente') };
+    },
   }),
 );
 
@@ -311,6 +354,33 @@ modulos.use(
   }),
 );
 
+// Tipos de ingreso adicionales (además de Diezmo, Ofrenda, Ofrenda especial, Donación y Otro).
+const TIPOS_FIJOS = ['diezmo', 'ofrenda', 'ofrenda_especial', 'donacion', 'otro'];
+modulos.use(
+  '/tipos-ingreso',
+  crearCrud({
+    coleccion: 'tiposIngreso',
+    leer: TODOS,
+    escribir: 'tesoreria',
+    borrar: 'tesoreria',
+    esquema: z.object({
+      nombre: requerido(60),
+      descripcion: texto(300),
+      activo: z.boolean().optional().default(true),
+    }),
+  }),
+);
+
+async function validarTipo(datos: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const tipo = String(datos.tipo);
+  if (!TIPOS_FIJOS.includes(tipo) && !(await db.collection('tiposIngreso').doc(tipo).get()).exists) {
+    throw new HttpError(400, 'El tipo de ingreso no existe');
+  }
+  // 'Otro' es un campo de escritura: hay que decir cuál es el tipo.
+  if (tipo === 'otro' && !String(datos.tipoDetalle ?? '').trim()) throw new HttpError(400, 'Escribe el tipo de ingreso');
+  return tipo === 'otro' ? datos : { ...datos, tipoDetalle: '' };
+}
+
 async function validarOrigen(origen: string) {
   if (ORIGENES_FIJOS.includes(origen)) return;
   if (!(await db.collection('origenesIngreso').doc(origen).get()).exists) throw new HttpError(400, 'El origen del ingreso no existe');
@@ -334,7 +404,8 @@ modulos.use(
     },
     esquema: z.object({
       fecha,
-      tipo: opcion(['diezmo', 'ofrenda', 'ofrenda_especial', 'donacion', 'otro'], 'ofrenda'),
+      tipo: z.string().trim().min(1).max(100).optional().default('ofrenda'), // fijo o id de tiposIngreso
+      tipoDetalle: texto(100), // con tipo 'otro': lo que se escribe
       origen: z.string().trim().min(1).max(100).optional().default('culto'), // fijo (celula = iglesia en el hogar) o id de origenesIngreso
       origenDetalle: texto(100), // con origen 'otro': lo que escribe quien registra (tesorería)
       celulaId: texto(100),
@@ -346,6 +417,7 @@ modulos.use(
       descripcion: texto(500),
     }),
     preparar: async (datos, req, esNuevo) => {
+      datos = await validarTipo(datos);
       if (await tienePermiso(req, 'tesoreria')) {
         await validarOrigen(String(datos.origen));
         // 'Otro' es un campo de escritura: hay que decir cuál es el origen.

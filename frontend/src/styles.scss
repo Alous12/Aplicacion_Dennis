@@ -169,6 +169,14 @@ a {
   }
 }
 
+.btn-exito {
+  color: var(--exito);
+  border-color: #b9e0c9;
+  &:hover {
+    background: #eef8f2;
+  }
+}
+
 .btn-texto {
   border-color: transparent;
   background: transparent;

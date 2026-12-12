@@ -7,7 +7,7 @@ import { AuthService } from '../core/auth.service';
 import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { fechaLarga, moneda, nombreCompleto } from '../core/utilidades';
-import { METODO_PAGO, TIPO_INGRESO } from '../modulos.config';
+import { METODO_PAGO, textoTipo } from '../modulos.config';
 
 /** Emisión de recibo / constancia imprimible de un ingreso. */
 @Component({
@@ -45,7 +45,7 @@ import { METODO_PAGO, TIPO_INGRESO } from '../modulos.config';
             <dt>Recibido de</dt>
             <dd>{{ donante() || 'Congregación (ofrenda general)' }}</dd>
             <dt>Concepto</dt>
-            <dd>{{ etiqueta(tipos, r['tipo']) }}{{ r['descripcion'] ? ' — ' + r['descripcion'] : '' }}</dd>
+            <dd>{{ tipoTexto() }}{{ r['descripcion'] ? ' — ' + r['descripcion'] : '' }}</dd>
             <dt>Método de pago</dt>
             <dd>{{ etiqueta(metodos, r['metodo']) }}</dd>
           </dl>
@@ -173,7 +173,8 @@ export class Recibo {
   private notif = inject(NotificacionesService);
 
   readonly config = inject(ConfigService);
-  readonly tipos = TIPO_INGRESO;
+  /** Tipo de ingreso: el escrito a mano, uno personalizado o uno fijo. */
+  readonly tipoTexto = signal('');
   readonly metodos = METODO_PAGO;
   readonly moneda = moneda;
   readonly fecha = fechaLarga;
@@ -190,6 +191,8 @@ export class Recibo {
   private async cargar(id: string) {
     try {
       const r = await this.api.obtener('ingresos', id);
+      const tipos = await this.api.listar('tipos-ingreso', {}, true).catch(() => []);
+      this.tipoTexto.set(textoTipo(r, tipos));
       let donante = r['donante'] ?? '';
       if (r['personaId']) {
         try {
