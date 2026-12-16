@@ -35,7 +35,7 @@ export interface OpcionesCrud {
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
-function aObjeto(id: string, data: DocumentData) {
+export function aObjeto(id: string, data: DocumentData) {
   const { creadoEn, actualizadoEn, ...resto } = data;
   return {
     id,

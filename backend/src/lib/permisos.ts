@@ -9,11 +9,11 @@ import { db } from './firebase';
  * Debe coincidir con frontend/src/app/core/permisos.ts
  */
 export const PERMISOS = [
-  'miembros', //    eliminar personas y gestionar las iglesias en el hogar (y su asistencia)
+  'miembros', //    eliminar personas, categorías y gestionar las iglesias en el hogar (y su asistencia)
   'hogar', //       asistencia e ingresos de SU propia iglesia en el hogar
   'eventos', //     eliminar eventos
-  'ministerios', // gestionar ministerios y eliminar voluntarios
-  'recursos', //    inventario, espacios y eliminar mantenimientos
+  'ministerios', // gestionar ministerios, necesidades y servidores
+  'recursos', //    inventario (ingresos, entregas y reportes), espacios y eliminar mantenimientos
   'tesoreria', //   toda la tesorería
   'ventas', //      productos, QR de cobro, editar y eliminar ventas
   'cuadre', //      cuadre de caja: cuánto se generó cada día en ventas

@@ -47,7 +47,7 @@ export class AuthService {
   /** Tiene el permiso "hogar" y una iglesia en el hogar asignada (registra su asistencia e ingresos). */
   readonly tieneHogar = computed(() => this.puede('hogar') && !!this.usuario()?.celulaId);
   /** Texto del rol para mostrar: Administrador, la categoría asignada o Usuario. */
-  readonly rolTexto = computed(() => (this.esAdmin() ? 'Administrador' : this.usuario()?.categoria || 'Usuario'));
+  readonly rolTexto = computed(() => (this.esAdmin() ? 'Administrador' : 'Usuario'));
 
   /** ¿Puede hacer esto? Los permisos los configura el admin a cada usuario (el backend vuelve a comprobarlo siempre). */
   puede(acceso: Acceso | Acceso[]): boolean {

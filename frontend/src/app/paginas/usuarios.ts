@@ -8,13 +8,6 @@ import { NotificacionesService } from '../core/notificaciones.service';
 import { etiquetaPermiso, PERMISOS, type Permiso } from '../core/permisos';
 import { Modal } from '../shared/modal';
 
-/** Categoría del integrante (Pastor, Diácono, Líder…): solo un identificador, no da permisos. */
-export interface Categoria {
-  id: string;
-  nombre: string;
-  orden: number;
-}
-
 interface UsuarioApp {
   id: string;
   email: string;
@@ -22,7 +15,6 @@ interface UsuarioApp {
   rol: 'admin' | 'usuario';
   estado: 'pendiente' | 'activo' | 'inactivo';
   celulaId: string;
-  categoriaId: string;
   permisos: Permiso[];
   proveedores: string[];
   creadoEn: string | null;
@@ -31,8 +23,8 @@ interface UsuarioApp {
 
 /**
  * Cuentas de la aplicación (permiso "usuarios").
- * Se crean con contraseña, se aprueban las que se registran solas y se asigna categoría e iglesia en el hogar.
- * Los PERMISOS se configuran a cada persona (independientes de su categoría) y solo los cambia el administrador.
+ * Se crean con contraseña, se aprueban las que se registran solas y se les asigna su iglesia en el hogar.
+ * Los PERMISOS se configuran a cada persona y solo los cambia el administrador.
  */
 @Component({
   selector: 'app-usuarios',
@@ -44,14 +36,13 @@ interface UsuarioApp {
         <div>
           <h1><span class="icono">manage_accounts</span>Usuarios</h1>
           <p>
-            Crea cuentas con contraseña, aprueba las que se registran solas y asigna a cada persona su categoría e iglesia en el hogar.
+            Crea cuentas con contraseña, aprueba las que se registran solas y asigna a cada persona su iglesia en el hogar.
             @if (auth.esAdmin()) {
-              Con <strong>Permisos</strong> eliges qué puede controlar cada uno, sin importar su categoría.
+              Con <strong>Permisos</strong> eliges qué puede controlar cada uno.
             }
           </p>
         </div>
         <div class="acciones">
-          <button class="btn" type="button" (click)="modalCategorias.set(true)"><span class="icono">sell</span> Categorías</button>
           <button class="btn btn-primario" type="button" (click)="abrirNuevo()"><span class="icono">person_add</span> Nuevo usuario</button>
         </div>
       </div>
@@ -73,7 +64,7 @@ interface UsuarioApp {
       @if (cargando()) {
         <div class="cargando"></div>
       } @else if (!filtrados().length) {
-        <div class="tarjeta vacio-estado"><span class="icono">person_off</span>No hay usuarios en esta categoría.</div>
+        <div class="tarjeta vacio-estado"><span class="icono">person_off</span>No hay usuarios en esta lista.</div>
       } @else {
         <div class="tabla-contenedor">
           <table class="tabla">
@@ -81,7 +72,7 @@ interface UsuarioApp {
               <tr>
                 <th>Nombre</th>
                 <th>Correo</th>
-                <th>Categoría y permisos</th>
+                <th>Permisos</th>
                 <th>Iglesia en el hogar</th>
                 <th>Estado</th>
                 <th>Último acceso</th>
@@ -94,21 +85,11 @@ interface UsuarioApp {
                 <tr>
                   <td class="principal" data-label="Nombre">{{ u.nombre }}</td>
                   <td data-label="Correo">{{ u.email }}</td>
-                  <td data-label="Categoría y permisos">
+                  <td data-label="Permisos">
                     @if (u.rol === 'admin') {
                       <span class="insignia morado">Administrador · todos los permisos</span>
                     } @else {
-                      <div class="categoria-permisos">
-                        @if (editable) {
-                          <select class="control" [value]="u.categoriaId" (change)="cambiarCategoria(u, $any($event.target))" aria-label="Categoría">
-                            <option value="">— Sin categoría —</option>
-                            @for (c of categorias(); track c.id) {
-                              <option [value]="c.id" [selected]="c.id === u.categoriaId">{{ c.nombre }}</option>
-                            }
-                          </select>
-                        } @else {
-                          <span class="insignia gris">{{ nombreCategoria(u.categoriaId) || 'Sin categoría' }}</span>
-                        }
+                      <div class="permisos-celda">
                         @if (auth.esAdmin()) {
                           <button class="btn" type="button" (click)="abrirPermisos(u)" [title]="resumenPermisos(u)">
                             <span class="icono">tune</span> Permisos
@@ -116,6 +97,8 @@ interface UsuarioApp {
                           </button>
                         } @else if (u.permisos.length) {
                           <span class="insignia azul" [title]="resumenPermisos(u)">{{ u.permisos.length }} permiso(s)</span>
+                        } @else {
+                          <span class="texto-2 pequeno">Funciones básicas</span>
                         }
                       </div>
                     }
@@ -158,7 +141,7 @@ interface UsuarioApp {
         </div>
       }
       <p class="texto-2 pequeno mt">
-        La categoría solo identifica el cargo; lo que cada persona puede hacer se define en sus permisos. Los cambios aplican al instante.
+        Lo que cada persona puede hacer se define en sus permisos. El cargo (Pastor, Diácono…) se asigna en Personas. Los cambios aplican al instante.
         Si desactivas a alguien, pierde sus permisos de inmediato y su sesión termina al caducar (máx. 12 h).
         @if (!auth.esAdmin()) {
           Solo un administrador puede dar permisos o modificar a usuarios que tienen permisos.
@@ -170,8 +153,8 @@ interface UsuarioApp {
     <app-modal [abierto]="!!usuarioPermisos()" [titulo]="'Permisos de ' + (usuarioPermisos()?.nombre ?? '')" (cerrar)="usuarioPermisos.set(null)">
       @if (usuarioPermisos(); as u) {
         <p class="texto-2 pequeno" style="margin-top: 0">
-          Categoría: <strong>{{ nombreCategoria(u.categoriaId) || 'sin categoría' }}</strong>. Marca lo que esta persona podrá controlar
-          además de las funciones básicas (ver la información y registrar personas, eventos, voluntarios, reservas, mantenimientos y ventas).
+          Marca lo que {{ u.nombre }} podrá controlar
+          además de las funciones básicas (ver la información y registrar personas, eventos, necesidades, reservas, mantenimientos y ventas).
         </p>
       }
       <div class="permisos-titulo">
@@ -200,29 +183,6 @@ interface UsuarioApp {
       </ng-container>
     </app-modal>
 
-    <!-- Categorías (identificadores) -->
-    <app-modal [abierto]="modalCategorias()" titulo="Categorías" (cerrar)="modalCategorias.set(false)">
-      <p class="texto-2 pequeno" style="margin-top: 0">Identifican el cargo de cada integrante (Pastor, Diácono, Líder…). No dan permisos.</p>
-      <ul class="lista-categorias">
-        @for (c of categorias(); track c.id) {
-          <li>
-            <input class="control" [value]="c.nombre" (change)="renombrarCategoria(c, $any($event.target))" [attr.aria-label]="'Nombre de ' + c.nombre" maxlength="60" />
-            <span class="texto-2 pequeno">{{ usosCategoria()[c.id] || 0 }} usuario(s)</span>
-            <button class="btn btn-icono" type="button" (click)="eliminarCategoria(c)" [attr.aria-label]="'Eliminar ' + c.nombre" title="Eliminar">
-              <span class="icono rojo-texto">delete</span>
-            </button>
-          </li>
-        }
-      </ul>
-      <form class="nueva-categoria" (ngSubmit)="crearCategoria()">
-        <input class="control" name="nuevaCategoria" [(ngModel)]="nuevaCategoria" placeholder="Nueva categoría (p. ej. Subadmin)" maxlength="60" />
-        <button class="btn btn-primario" type="submit" [disabled]="nuevaCategoria.trim().length < 2"><span class="icono">add</span> Agregar</button>
-      </form>
-      <ng-container pie>
-        <button class="btn" type="button" (click)="modalCategorias.set(false)">Listo</button>
-      </ng-container>
-    </app-modal>
-
     <!-- Nuevo usuario -->
     <app-modal [abierto]="modalNuevo()" titulo="Nuevo usuario" (cerrar)="modalNuevo.set(false)">
       <form id="form-usuario" #f="ngForm" (ngSubmit)="crear(f.invalid)" class="formulario">
@@ -244,15 +204,6 @@ interface UsuarioApp {
             </button>
           </div>
           <span class="ayuda">Mínimo 8 caracteres. Entrégasela a la persona; podrá cambiarla en "Mi perfil".</span>
-        </div>
-        <div class="campo">
-          <label for="u-cat">Categoría</label>
-          <select id="u-cat" name="categoriaId" [(ngModel)]="nuevo.categoriaId">
-            <option value="">— Sin categoría —</option>
-            @for (c of categorias(); track c.id) {
-              <option [value]="c.id">{{ c.nombre }}</option>
-            }
-          </select>
         </div>
         <div class="campo">
           <label for="u-hogar">Iglesia en el hogar</label>
@@ -301,14 +252,11 @@ interface UsuarioApp {
     .barra-filtros {
       align-items: center;
     }
-    .categoria-permisos {
+    .permisos-celda {
       display: flex;
       gap: 6px;
       align-items: center;
       flex-wrap: wrap;
-      select {
-        min-width: 140px;
-      }
     }
     .contador {
       min-width: 20px;
@@ -374,30 +322,6 @@ interface UsuarioApp {
         }
       }
     }
-    .lista-categorias {
-      list-style: none;
-      margin: 0 0 12px;
-      padding: 0;
-      display: grid;
-      gap: 6px;
-      li {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-      input {
-        flex: 1;
-        min-width: 0;
-      }
-    }
-    .nueva-categoria {
-      display: flex;
-      gap: 8px;
-      input {
-        flex: 1;
-        min-width: 0;
-      }
-    }
   `,
 })
 export class Usuarios {
@@ -415,36 +339,28 @@ export class Usuarios {
   ];
   readonly usuarios = signal<UsuarioApp[]>([]);
   readonly hogares = signal<Registro[]>([]);
-  readonly categorias = signal<Categoria[]>([]);
   readonly cargando = signal(true);
   readonly guardando = signal(false);
   readonly filtro = signal('pendiente');
   readonly busqueda = signal('');
   readonly modalNuevo = signal(false);
-  readonly modalCategorias = signal(false);
   readonly verClave = signal(false);
   readonly usuarioClave = signal<UsuarioApp | null>(null);
   readonly usuarioPermisos = signal<UsuarioApp | null>(null);
   readonly permisosBorrador = signal<Permiso[]>([]);
   nuevo = this.nuevoVacio();
   claveNueva = '';
-  nuevaCategoria = '';
 
   readonly conteo = computed(() => {
     const c: Record<string, number> = { todos: this.usuarios().length };
     for (const u of this.usuarios()) c[u.estado] = (c[u.estado] ?? 0) + 1;
     return c;
   });
-  readonly usosCategoria = computed(() => {
-    const c: Record<string, number> = {};
-    for (const u of this.usuarios()) if (u.categoriaId) c[u.categoriaId] = (c[u.categoriaId] ?? 0) + 1;
-    return c;
-  });
   readonly filtrados = computed(() => {
     const q = this.busqueda().trim().toLowerCase();
     return this.usuarios()
       .filter((u) => this.filtro() === 'todos' || u.estado === this.filtro())
-      .filter((u) => !q || `${u.nombre} ${u.email} ${this.nombreCategoria(u.categoriaId)}`.toLowerCase().includes(q))
+      .filter((u) => !q || `${u.nombre} ${u.email}`.toLowerCase().includes(q))
       .sort((a, b) => a.nombre.localeCompare(b.nombre));
   });
 
@@ -454,13 +370,11 @@ export class Usuarios {
 
   async cargar() {
     try {
-      const [lista, hogares, categorias] = await Promise.all([
+      const [lista, hogares] = await Promise.all([
         this.api.get<UsuarioApp[]>('usuarios'),
         this.api.listar('celulas', {}, true).catch(() => [] as Registro[]),
-        this.api.get<Categoria[]>('categorias').catch(() => [] as Categoria[]),
       ]);
       this.hogares.set([...hogares].sort((a, b) => String(a['nombre']).localeCompare(String(b['nombre']))));
-      this.categorias.set(categorias);
       this.usuarios.set(lista.map((u) => ({ ...u, permisos: u.permisos ?? [] })));
       if (!lista.some((u) => u.estado === 'pendiente')) this.filtro.set('todos');
     } catch (e) {
@@ -471,7 +385,7 @@ export class Usuarios {
   }
 
   private nuevoVacio() {
-    return { nombre: '', email: '', password: '', categoriaId: '', celulaId: '' };
+    return { nombre: '', email: '', password: '', celulaId: '' };
   }
 
   /** Igual que en el backend: nadie toca a un admin; quien no es admin no toca a usuarios con permisos ni a sí mismo. */
@@ -479,10 +393,6 @@ export class Usuarios {
     if (u.rol === 'admin') return false;
     if (this.auth.esAdmin()) return true;
     return u.id !== this.auth.usuario()?.sub && !u.permisos.length;
-  }
-
-  nombreCategoria(id: string) {
-    return this.categorias().find((c) => c.id === id)?.nombre ?? '';
   }
 
   nombreHogar(id: string) {
@@ -577,13 +487,6 @@ export class Usuarios {
     return this.actualizar(u, { estado }, estado === 'activo' ? `${u.nombre} aprobado` : `${u.nombre} desactivado`);
   }
 
-  cambiarCategoria(u: UsuarioApp, control: HTMLSelectElement) {
-    const categoriaId = control.value;
-    const nombre = this.nombreCategoria(categoriaId);
-    const mensaje = nombre ? `${u.nombre} ahora es ${nombre}` : `${u.nombre} ya no tiene categoría`;
-    return this.actualizar(u, { categoriaId }, mensaje, control, u.categoriaId);
-  }
-
   asignarHogar(u: UsuarioApp, control: HTMLSelectElement) {
     const celulaId = control.value;
     const hogar = this.nombreHogar(celulaId);
@@ -622,49 +525,6 @@ export class Usuarios {
       await this.api.borrar(`usuarios/${encodeURIComponent(u.id)}`);
       this.usuarios.update((l) => l.filter((x) => x.id !== u.id));
       this.notif.exito('Usuario eliminado');
-    } catch (e) {
-      this.notif.error(mensajeError(e));
-    }
-  }
-
-  // ───────── Categorías ─────────
-  async crearCategoria() {
-    const nombre = this.nuevaCategoria.trim();
-    if (nombre.length < 2) return;
-    try {
-      const c = (await this.api.crear('categorias', { nombre })) as unknown as Categoria;
-      this.categorias.update((l) => [...l, c]);
-      this.nuevaCategoria = '';
-      this.notif.exito(`Categoría "${nombre}" creada`);
-    } catch (e) {
-      this.notif.error(mensajeError(e));
-    }
-  }
-
-  async renombrarCategoria(c: Categoria, control: HTMLInputElement) {
-    const nombre = control.value.trim();
-    if (nombre === c.nombre) return;
-    if (nombre.length < 2) {
-      control.value = c.nombre;
-      this.notif.error('El nombre es muy corto');
-      return;
-    }
-    try {
-      await this.api.put(`categorias/${c.id}`, { nombre });
-      this.categorias.update((l) => l.map((x) => (x.id === c.id ? { ...x, nombre } : x)));
-      this.notif.exito('Categoría renombrada');
-    } catch (e) {
-      control.value = c.nombre;
-      this.notif.error(mensajeError(e));
-    }
-  }
-
-  async eliminarCategoria(c: Categoria) {
-    if (!this.notif.confirmar(`¿Eliminar la categoría "${c.nombre}"?`)) return;
-    try {
-      await this.api.borrar(`categorias/${c.id}`);
-      this.categorias.update((l) => l.filter((x) => x.id !== c.id));
-      this.notif.exito('Categoría eliminada');
     } catch (e) {
       this.notif.error(mensajeError(e));
     }

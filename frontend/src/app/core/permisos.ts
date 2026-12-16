@@ -1,13 +1,13 @@
 /**
  * Permisos que el administrador asigna A CADA USUARIO en "Usuarios → Permisos".
- * La categoría (Pastor, Diácono, Líder…) es solo un identificador y no da permisos.
+ * La categoría (Pastor, Diácono, Líder…) se asigna a la persona en Miembros & Visitantes y no da permisos.
  * Debe coincidir con backend/src/lib/permisos.ts
  */
 export const PERMISOS = [
   {
     clave: 'miembros',
     etiqueta: 'Personas e iglesias en el hogar',
-    descripcion: 'Eliminar personas, crear y editar iglesias en el hogar y llevar la asistencia de todas.',
+    descripcion: 'Eliminar personas, gestionar las categorías, crear y editar iglesias en el hogar y llevar la asistencia de todas.',
     icono: 'groups',
   },
   {
@@ -19,14 +19,14 @@ export const PERMISOS = [
   { clave: 'eventos', etiqueta: 'Eventos y cultos', descripcion: 'Eliminar eventos.', icono: 'event' },
   {
     clave: 'ministerios',
-    etiqueta: 'Ministerios y voluntarios',
-    descripcion: 'Crear y editar ministerios y eliminar voluntarios.',
+    etiqueta: 'Ministerios',
+    descripcion: 'Crear y editar ministerios, resolver necesidades y añadir o quitar servidores.',
     icono: 'volunteer_activism',
   },
   {
     clave: 'recursos',
     etiqueta: 'Recursos',
-    descripcion: 'Inventario, espacios y eliminar registros de mantenimiento.',
+    descripcion: 'Inventario (ingresos, entregas y reportes), espacios y eliminar registros de mantenimiento.',
     icono: 'inventory_2',
   },
   {
@@ -50,7 +50,7 @@ export const PERMISOS = [
   {
     clave: 'usuarios',
     etiqueta: 'Usuarios',
-    descripcion: 'Crear cuentas, aprobarlas, cambiar contraseñas, asignar categoría e iglesia en el hogar.',
+    descripcion: 'Crear cuentas, aprobarlas, cambiar contraseñas, asignar iglesia en el hogar.',
     icono: 'manage_accounts',
   },
   {

@@ -17,6 +17,8 @@ export type TipoCampo =
 export interface Campo {
   clave: string;
   etiqueta: string;
+  /** Nombre corto para el encabezado de la columna (por defecto, "etiqueta"). */
+  etiquetaTabla?: string;
   tipo: TipoCampo;
   requerido?: boolean;
   opciones?: Opcion[];
@@ -38,6 +40,8 @@ export interface Campo {
   visibleSi?: (modelo: Record<string, any>) => boolean;
   /** Cambia el texto que se muestra en la tabla (p. ej. el origen escrito a mano en vez de "Otro"). */
   textoCelda?: (registro: Registro, texto: string) => string;
+  /** Resalta la celda con una insignia de color cuando devuelve un color (p. ej. stock bajo en rojo). */
+  colorCelda?: (registro: Registro) => Opcion['color'] | undefined;
 }
 
 /** Botón de encendido/apagado en cada fila (p. ej. producto visible / oculto). */
@@ -51,6 +55,10 @@ export interface AccionExtra {
   icono: string;
   etiqueta: string;
   ruta?: (r: Registro) => unknown[];
+  /** Sin "ruta": botón con texto que avisa a la página que lo contiene (salida "accionar"). */
+  clave?: string;
+  /** Quién ve la acción (por defecto, todos). */
+  acceso?: Acceso | Acceso[];
   visibleSi?: (r: Registro) => boolean;
 }
 

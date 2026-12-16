@@ -543,6 +543,7 @@ a {
     .acciones-celda {
       width: auto;
       justify-content: flex-end;
+      flex-wrap: wrap;
       &::before {
         display: none;
       }

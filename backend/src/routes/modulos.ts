@@ -44,6 +44,7 @@ modulos.use(
       fechaNacimiento: fechaOpcional,
       direccion: texto(200),
       actividadEconomica: texto(120), // a qué se dedica (profesión, oficio o negocio)
+      categoriaId: texto(100), // cargo: Pastor, Diácono, Líder… (ver routes/categorias.ts)
       tipo: opcion(['miembro', 'visitante'], 'visitante'),
       etapa: opcion(
         ['registro', 'bautismo_discipulado', 'integracion_celula', 'seguimiento_visitante', 'invitacion_actividades'],
@@ -54,6 +55,12 @@ modulos.use(
       fechaRegistro: fechaOpcional,
       notas: texto(1000),
     }),
+    preparar: async (datos) => {
+      if (datos.categoriaId && !(await db.collection('categorias').doc(String(datos.categoriaId)).get()).exists) {
+        throw new HttpError(400, 'La categoría no existe');
+      }
+      return datos;
+    },
   }),
 );
 
@@ -104,7 +111,7 @@ modulos.use(
   }),
 );
 
-// ═════════ Ministerios & Voluntarios ═════════
+// ═════════ Ministerios ═════════
 modulos.use(
   '/ministerios',
   crearCrud({
@@ -123,6 +130,7 @@ modulos.use(
   }),
 );
 
+// Personas que sirven: se gestionan en Ministerios → Servidores y se asignan a los eventos.
 modulos.use(
   '/voluntarios',
   crearCrud({
@@ -185,6 +193,7 @@ modulos.use(
 );
 
 // ═════════ Gestión de Recursos ═════════
+// Los ingresos, entregas y ajustes de cantidad están en routes/inventario.ts.
 modulos.use(
   '/inventario',
   crearCrud({
@@ -195,12 +204,19 @@ modulos.use(
     esquema: z.object({
       nombre: requerido(100),
       categoria: opcion(['insumo', 'equipo', 'mobiliario', 'instrumento', 'otro'], 'equipo'),
-      cantidad: numero,
+      cantidad: numero, // solo al crear; después cambia con los movimientos
+      stockMinimo: numero, // avisa cuando quedan estas unidades o menos (0 = sin aviso)
+      precio: numero, // por unidad
       unidad: texto(30),
       estado: opcion(['bueno', 'regular', 'danado'], 'bueno'),
       ubicacion: texto(100),
       notas: texto(500),
     }),
+    preparar: (datos, _req, esNuevo) => {
+      if (esNuevo) return datos;
+      const { cantidad, ...resto } = datos;
+      return resto;
+    },
   }),
 );
 

@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { mensajeError } from '../core/auth.interceptor';
@@ -7,7 +7,7 @@ import { AuthService } from '../core/auth.service';
 import type { Opcion, Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { descargarCSV, fechaCorta, moneda, nombreCompleto, primerDiaMes, sinMeta, ultimoDiaMes } from '../core/utilidades';
-import type { Campo, ConfigCrud } from './crud.config';
+import type { AccionExtra, Campo, ConfigCrud } from './crud.config';
 import { FormularioCampos } from './formulario-campos';
 import { Modal } from './modal';
 
@@ -59,6 +59,8 @@ const normalizar = (s: string) =>
         </div>
       </div>
 
+      <ng-content />
+
       <div class="barra-filtros">
         <div class="buscador campo">
           <span class="icono">search</span>
@@ -91,7 +93,7 @@ const normalizar = (s: string) =>
             <thead>
               <tr>
                 @for (campo of columnas(); track campo.clave) {
-                  <th [class.num]="campo.tipo === 'moneda' || campo.tipo === 'numero'">{{ campo.etiqueta }}</th>
+                  <th [class.num]="campo.tipo === 'moneda' || campo.tipo === 'numero'">{{ campo.etiquetaTabla ?? campo.etiqueta }}</th>
                 }
                 <th></th>
               </tr>
@@ -131,7 +133,12 @@ const normalizar = (s: string) =>
                       </button>
                     }
                     @for (a of c.acciones ?? []; track a.etiqueta) {
-                      @if (!a.visibleSi || a.visibleSi(it)) {
+                      @if (!puedeAccion(a, it)) {
+                      } @else if (a.clave) {
+                        <button class="btn" type="button" (click)="accionar.emit({ clave: a.clave, registro: it })" [attr.aria-label]="a.etiqueta + ': ' + titulo(it)">
+                          <span class="icono">{{ a.icono }}</span> {{ a.etiqueta }}
+                        </button>
+                      } @else {
                         <a class="btn btn-icono" [routerLink]="a.ruta ? a.ruta(it) : null" [title]="a.etiqueta" [attr.aria-label]="a.etiqueta">
                           <span class="icono">{{ a.icono }}</span>
                         </a>
@@ -179,6 +186,8 @@ const normalizar = (s: string) =>
 })
 export class CrudPagina {
   readonly config = input.required<ConfigCrud>();
+  /** Se pulsó una acción con "clave" en una fila (p. ej. Entrega en el inventario). */
+  readonly accionar = output<{ clave: string; registro: Registro }>();
 
   private api = inject(ApiService);
   private auth = inject(AuthService);
@@ -283,6 +292,8 @@ export class CrudPagina {
 
   celda(it: Registro, campo: Campo): { texto: string; insignia?: boolean; color?: string } {
     const r = this.celdaBase(it, campo);
+    const color = campo.colorCelda?.(it);
+    if (color) return { texto: r.texto, insignia: true, color };
     return campo.textoCelda ? { ...r, texto: campo.textoCelda(it, r.texto) } : r;
   }
 
@@ -306,6 +317,16 @@ export class CrudPagina {
       default:
         return { texto: v === undefined || v === null ? '' : String(v) };
     }
+  }
+
+  puedeAccion(a: AccionExtra, it: Registro) {
+    return (!a.acceso || this.auth.puede(a.acceso)) && (!a.visibleSi || a.visibleSi(it));
+  }
+
+  /** Texto del campo principal (nombre con el que se reconoce el registro). */
+  titulo(it: Registro) {
+    const principal = this.config().campos.find((c) => c.clave === this.config().campoPrincipal);
+    return principal ? this.celda(it, principal).texto : '';
   }
 
   nuevo() {
@@ -360,7 +381,7 @@ export class CrudPagina {
   }
 
   async eliminar(it: Registro) {
-    const nombre = this.celda(it, this.config().campos.find((c) => c.clave === this.config().campoPrincipal)!).texto;
+    const nombre = this.titulo(it);
     if (!this.notif.confirmar(`¿Eliminar "${nombre}"? Esta acción no se puede deshacer.`)) return;
     try {
       await this.api.eliminar(this.config().coleccion, it.id);

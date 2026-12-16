@@ -144,9 +144,9 @@ const PASOS = ['planificado', 'publicado', 'realizado', 'evaluado'];
           </div>
         </section>
 
-        <!-- Coordinación de voluntarios -->
+        <!-- Personas que sirven en el evento -->
         <section class="tarjeta mt" style="--modulo: var(--c-ministerios)">
-          <div class="tarjeta-titulo"><span class="icono">handshake</span> Voluntarios asignados</div>
+          <div class="tarjeta-titulo"><span class="icono">handshake</span> Servidores asignados</div>
           <ul class="lista-simple">
             @for (v of asignados(); track v.id) {
               <li>
@@ -157,13 +157,13 @@ const PASOS = ['planificado', 'publicado', 'realizado', 'evaluado'];
                 <button class="btn btn-icono" type="button" (click)="asignar(v, false)" aria-label="Quitar"><span class="icono rojo-texto">close</span></button>
               </li>
             } @empty {
-              <li class="texto-2">Sin voluntarios asignados.</li>
+              <li class="texto-2">Sin servidores asignados.</li>
             }
           </ul>
           @if (disponibles().length) {
             <div class="barra-filtros mt">
-              <select class="control" [(ngModel)]="voluntarioElegido" aria-label="Voluntario" style="flex: 1">
-                <option value="">Elegir voluntario…</option>
+              <select class="control" [(ngModel)]="voluntarioElegido" aria-label="Servidor" style="flex: 1">
+                <option value="">Elegir servidor…</option>
                 @for (v of disponibles(); track v.id) {
                   <option [value]="v.id">{{ nombrePersona(v['personaId']) }} — {{ nombreMinisterio(v['ministerioId']) }} ({{ op(estadosVol, v['estado'])?.etiqueta }})</option>
                 }

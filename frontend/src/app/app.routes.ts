@@ -2,12 +2,12 @@ import { Routes } from '@angular/router';
 import { adminGuard, autenticadoGuard, invitadoGuard, permisoGuard } from './core/guards';
 import { Shell } from './layout/shell';
 import {
+  CATEGORIAS,
   EGRESOS,
   ESPACIOS,
   INGRESOS,
   HOGARES,
   INGRESOS_HOGAR,
-  INVENTARIO,
   MANTENIMIENTOS,
   MINISTERIOS,
   ORIGENES_INGRESO,
@@ -16,7 +16,6 @@ import {
   PRODUCTOS,
   PROVEEDORES,
   RESERVAS,
-  VOLUNTARIOS,
 } from './modulos.config';
 import { CrudPagina } from './shared/crud-pagina';
 import { PaginaPestanas } from './shared/pagina-pestanas';
@@ -41,7 +40,22 @@ export const routes: Routes = [
       { path: 'tareas', title: 'Tareas y reportes', loadComponent: () => import('./paginas/tareas').then((m) => m.Tareas) },
 
       // Miembros & Visitantes
-      { path: 'personas', title: 'Personas', component: CrudPagina, data: { config: PERSONAS } },
+      {
+        path: 'personas',
+        component: PaginaPestanas,
+        data: {
+          modulo: 'miembros',
+          pestanas: [
+            { ruta: 'lista', etiqueta: 'Personas', icono: 'groups' },
+            { ruta: 'categorias', etiqueta: 'Categorías', icono: 'sell' },
+          ],
+        },
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'lista' },
+          { path: 'lista', title: 'Personas', component: CrudPagina, data: { config: PERSONAS } },
+          { path: 'categorias', title: 'Categorías', component: CrudPagina, data: { config: CATEGORIAS } },
+        ],
+      },
       { path: 'cumpleanos', title: 'Cumpleaños', loadComponent: () => import('./paginas/cumpleanos').then((m) => m.Cumpleanos) },
       { path: 'hogares', title: 'Iglesias en el hogar', component: CrudPagina, data: { config: HOGARES } },
       {
@@ -56,7 +70,7 @@ export const routes: Routes = [
       { path: 'eventos', title: 'Eventos', loadComponent: () => import('./paginas/eventos').then((m) => m.Eventos) },
       { path: 'eventos/:id', title: 'Evento', loadComponent: () => import('./paginas/evento-detalle').then((m) => m.EventoDetalle) },
 
-      // Ministerios & Voluntarios
+      // Ministerios (las personas que sirven están en "Servidores")
       {
         path: 'ministerios',
         component: PaginaPestanas,
@@ -77,7 +91,7 @@ export const routes: Routes = [
           { path: 'servidores/:id', title: 'Servidores', loadComponent: () => import('./paginas/servidores').then((m) => m.Servidores) },
         ],
       },
-      { path: 'voluntarios', title: 'Voluntarios', component: CrudPagina, data: { config: VOLUNTARIOS } },
+      { path: 'voluntarios', redirectTo: 'ministerios/servidores' },
 
       // Gestión de Recursos
       {
@@ -87,6 +101,7 @@ export const routes: Routes = [
           modulo: 'recursos',
           pestanas: [
             { ruta: 'inventario', etiqueta: 'Inventario', icono: 'inventory_2' },
+            { ruta: 'reportes', etiqueta: 'Reportes', icono: 'receipt_long', acceso: 'recursos' },
             { ruta: 'espacios', etiqueta: 'Espacios', icono: 'meeting_room' },
             { ruta: 'reservas', etiqueta: 'Reservas', icono: 'event_available' },
             { ruta: 'mantenimiento', etiqueta: 'Mantenimiento', icono: 'build' },
@@ -94,7 +109,13 @@ export const routes: Routes = [
         },
         children: [
           { path: '', pathMatch: 'full', redirectTo: 'inventario' },
-          { path: 'inventario', title: 'Inventario', component: CrudPagina, data: { config: INVENTARIO } },
+          { path: 'inventario', title: 'Inventario', loadComponent: () => import('./paginas/inventario').then((m) => m.Inventario) },
+          {
+            path: 'reportes',
+            title: 'Reportes de inventario',
+            canActivate: [permisoGuard('recursos')],
+            loadComponent: () => import('./paginas/reportes-inventario').then((m) => m.ReportesInventario),
+          },
           { path: 'espacios', title: 'Espacios', component: CrudPagina, data: { config: ESPACIOS } },
           { path: 'reservas', title: 'Reservas', component: CrudPagina, data: { config: RESERVAS } },
           { path: 'mantenimiento', title: 'Mantenimiento', component: CrudPagina, data: { config: MANTENIMIENTOS } },

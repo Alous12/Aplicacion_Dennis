@@ -8,13 +8,15 @@ import { invalidarCategorias, requiere } from '../lib/permisos';
 /**
  * Categorías de los integrantes (Pastor, Anciano, Diácono, Líder…).
  * Son solo un IDENTIFICADOR: no dan permisos. Los permisos se configuran a cada usuario.
- * Se gestionan desde la página Usuarios (permiso "usuarios").
+ * Se gestionan y se asignan en Miembros & Visitantes → Personas (permiso "miembros" o "usuarios").
  */
 export const categoriasRouter = Router();
 const col = db.collection('categorias');
 
 /** Categorías iniciales (las del diagrama). Se crean una sola vez; luego se pueden cambiar. */
 const INICIALES = ['Pastor', 'Anciano', 'Ministro', 'Diácono', 'Líder', 'Sub líder'];
+
+const GESTIONAN = requiere(['miembros', 'usuarios']);
 
 let sembrado = false;
 async function sembrarSiHaceFalta() {
@@ -52,7 +54,7 @@ async function nombreLibre(nombre: string, excepto?: string) {
   if (repetido) throw new HttpError(409, `Ya existe una categoría llamada "${nombre}"`);
 }
 
-categoriasRouter.post('/', requiere('usuarios'), async (req, res) => {
+categoriasRouter.post('/', GESTIONAN, async (req, res) => {
   const datos = esquema.parse(req.body);
   await nombreLibre(datos.nombre);
   const ref = await col.add({ ...datos, orden: datos.orden ?? 999, creadoPor: req.usuario!.email, creadoEn: FieldValue.serverTimestamp() });
@@ -60,7 +62,7 @@ categoriasRouter.post('/', requiere('usuarios'), async (req, res) => {
   res.status(201).json({ id: ref.id, nombre: datos.nombre, orden: datos.orden ?? 999 });
 });
 
-categoriasRouter.put('/:id', requiere('usuarios'), async (req, res) => {
+categoriasRouter.put('/:id', GESTIONAN, async (req, res) => {
   const ref = col.doc(String(req.params.id));
   if (!(await ref.get()).exists) throw new HttpError(404, 'Categoría no encontrada');
   const datos = esquema.parse(req.body);
@@ -71,13 +73,18 @@ categoriasRouter.put('/:id', requiere('usuarios'), async (req, res) => {
   res.json({ id: ref.id, ...datos });
 });
 
-categoriasRouter.delete('/:id', requiere('usuarios'), async (req, res) => {
+categoriasRouter.delete('/:id', GESTIONAN, async (req, res) => {
   const id = String(req.params.id);
-  const enUso = await db.collection('usuarios').where('categoriaId', '==', id).get();
+  const enUso = await db.collection('personas').where('categoriaId', '==', id).get();
   if (!enUso.empty) {
-    throw new HttpError(409, `No se puede eliminar: ${enUso.size} usuario(s) tienen esta categoría. Cámbiales la categoría primero.`);
+    throw new HttpError(409, `No se puede eliminar: ${enUso.size} persona(s) tienen esta categoría. Cámbiales la categoría primero.`);
   }
-  await col.doc(id).delete();
+  // Antes la categoría se asignaba a las cuentas: se quita de las que aún la tengan.
+  const cuentas = await db.collection('usuarios').where('categoriaId', '==', id).get();
+  const lote = db.batch();
+  cuentas.docs.forEach((d) => lote.update(d.ref, { categoriaId: '' }));
+  lote.delete(col.doc(id));
+  await lote.commit();
   invalidarCategorias();
   res.status(204).end();
 });

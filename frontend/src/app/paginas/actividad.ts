@@ -33,6 +33,7 @@ const COLECCIONES: Record<string, string> = {
   origenesIngreso: 'Orígenes de ingreso',
   tiposIngreso: 'Tipos de ingreso',
   necesidades: 'Necesidades',
+  movimientosInventario: 'Movimientos de inventario',
 };
 
 /** Registro de actividad sensible (solo administrador): quién eliminó o cambió qué y cuándo. */

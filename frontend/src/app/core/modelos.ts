@@ -9,9 +9,6 @@ export interface Usuario {
   rol: Rol;
   /** Iglesia en el hogar asignada. */
   celulaId?: string;
-  /** Categoría (rol) asignada por el admin; define los permisos. */
-  categoriaId?: string;
-  categoria?: string;
   permisos?: Permiso[];
 }
 

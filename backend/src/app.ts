@@ -9,6 +9,7 @@ import { auth } from './routes/auth';
 import { categoriasRouter } from './routes/categorias';
 import { configuracion, configuracionPublica } from './routes/configuracion';
 import { finanzasRouter } from './routes/finanzas';
+import { inventarioRouter } from './routes/inventario';
 import { modulos } from './routes/modulos';
 import { tareasRouter } from './routes/tareas';
 import { usuariosRouter } from './routes/usuarios';
@@ -54,6 +55,7 @@ api.use('/tareas', tareasRouter);
 api.use('/finanzas', finanzasRouter);
 api.use('/auditoria', auditoriaRouter);
 api.use(ventasRouter);
+api.use(inventarioRouter);
 api.use(modulos);
 
 // En Netlify la ruta puede llegar como /api/... (redirect) o /.netlify/functions/api/...

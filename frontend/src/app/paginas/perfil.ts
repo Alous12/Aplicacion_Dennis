@@ -19,7 +19,7 @@ import { NotificacionesService } from '../core/notificaciones.service';
         <ul class="lista-simple">
           <li><span class="texto-2">Nombre</span><strong>{{ auth.usuario()?.nombre }}</strong></li>
           <li><span class="texto-2">Correo</span><strong>{{ auth.usuario()?.email }}</strong></li>
-          <li><span class="texto-2">Rol / categoría</span><strong>{{ auth.rolTexto() }}</strong></li>
+          <li><span class="texto-2">Tipo de cuenta</span><strong>{{ auth.rolTexto() }}</strong></li>
           <li><span class="texto-2">Iglesia en el hogar</span><strong>{{ hogar() || 'Sin asignar' }}</strong></li>
         </ul>
         <div class="mt">

@@ -48,7 +48,7 @@ export const ESTADO_EVENTO = opciones(
   { planificado: 'gris', publicado: 'azul', realizado: 'verde', evaluado: 'morado', cancelado: 'rojo' },
 );
 
-/** Flujo de Ministerios & Voluntarios. */
+/** Estado de las personas que sirven (Servidores) al asignarlas a un evento. */
 export const ESTADO_VOLUNTARIO = opciones(
   {
     solicitud: 'Solicitud recibida',
@@ -133,6 +133,15 @@ export const PERSONAS: ConfigCrud = {
   campos: [
     { clave: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true, enTabla: true },
     { clave: 'apellido', etiqueta: 'Apellido', tipo: 'texto', enTabla: true },
+    {
+      clave: 'categoriaId',
+      etiqueta: 'Categoría',
+      tipo: 'relacion',
+      relacion: 'categorias',
+      enTabla: true,
+      filtro: true,
+      ayuda: 'Cargo en la iglesia (Pastor, Diácono, Líder…). La lista se edita en la pestaña "Categorías".',
+    },
     { clave: 'tipo', etiqueta: 'Tipo', tipo: 'select', opciones: TIPO_PERSONA, enTabla: true, insignia: true, filtro: true, defecto: 'visitante' },
     { clave: 'etapa', etiqueta: 'Etapa', tipo: 'select', opciones: ETAPAS_PERSONA, enTabla: true, insignia: true, filtro: true },
     { clave: 'telefono', etiqueta: 'Teléfono', tipo: 'tel', enTabla: true },
@@ -140,17 +149,32 @@ export const PERSONAS: ConfigCrud = {
     {
       clave: 'actividadEconomica',
       etiqueta: 'Actividad económica',
+      etiquetaTabla: 'Actividad',
       tipo: 'texto',
       enTabla: true,
       ayuda: 'A qué se dedica: profesión, oficio o negocio (p. ej. Carpintero, Contadora, Comerciante)',
     },
-    { clave: 'fechaNacimiento', etiqueta: 'Fecha de nacimiento', tipo: 'fecha', enTabla: true, ayuda: 'Se usa para la lista de cumpleaños' },
-    { clave: 'celulaId', etiqueta: 'Iglesia en el hogar', tipo: 'relacion', relacion: 'celulas', enTabla: true, filtro: true },
+    { clave: 'fechaNacimiento', etiqueta: 'Fecha de nacimiento', etiquetaTabla: 'Nacimiento', tipo: 'fecha', enTabla: true, ayuda: 'Se usa para la lista de cumpleaños' },
+    { clave: 'celulaId', etiqueta: 'Iglesia en el hogar', etiquetaTabla: 'Hogar', tipo: 'relacion', relacion: 'celulas', enTabla: true, filtro: true },
     { clave: 'bautizado', etiqueta: 'Bautizado', tipo: 'booleano' },
     { clave: 'fechaRegistro', etiqueta: 'Fecha de registro', tipo: 'fecha', defecto: hoy },
     { clave: 'direccion', etiqueta: 'Dirección', tipo: 'texto', completo: true },
     { clave: 'notas', etiqueta: 'Notas de seguimiento', tipo: 'textarea' },
   ],
+};
+
+/** Categorías de las personas (solo identifican el cargo; no dan permisos). */
+export const CATEGORIAS: ConfigCrud = {
+  coleccion: 'categorias',
+  titulo: 'Categorías',
+  singular: 'Categoría',
+  icono: 'sell',
+  modulo: 'miembros',
+  descripcion: 'Identifican el cargo de cada persona (Pastor, Diácono, Líder…). Se asignan al editar a la persona y no dan permisos.',
+  campoPrincipal: 'nombre',
+  escribir: ['miembros', 'usuarios'],
+  borrar: ['miembros', 'usuarios'],
+  campos: [{ clave: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true, enTabla: true, completo: true }],
 };
 
 export const HOGARES: ConfigCrud = {
@@ -198,7 +222,7 @@ export const EVENTOS: ConfigCrud = {
   ],
 };
 
-// ═════════ Ministerios & Voluntarios ═════════
+// ═════════ Ministerios ═════════
 export const MINISTERIOS: ConfigCrud = {
   coleccion: 'ministerios',
   titulo: 'Ministerios',
@@ -231,40 +255,28 @@ export const MINISTERIOS: ConfigCrud = {
   ],
 };
 
-export const VOLUNTARIOS: ConfigCrud = {
-  coleccion: 'voluntarios',
-  titulo: 'Voluntarios',
-  singular: 'Voluntario',
-  icono: 'handshake',
-  modulo: 'ministerios',
-  descripcion: 'Solicitudes → revisión de perfil → selección → capacitación → coordinación → feedback.',
-  campoPrincipal: 'personaId',
-  escribir: TODOS,
-  borrar: 'ministerios',
-  campos: [
-    { clave: 'personaId', etiqueta: 'Persona', tipo: 'relacion', relacion: 'personas', requerido: true, enTabla: true },
-    { clave: 'ministerioId', etiqueta: 'Ministerio', tipo: 'relacion', relacion: 'ministerios', requerido: true, enTabla: true, filtro: true },
-    { clave: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: ESTADO_VOLUNTARIO, enTabla: true, insignia: true, filtro: true },
-    { clave: 'funcion', etiqueta: 'Función / rol', tipo: 'texto', enTabla: true },
-    { clave: 'perfil', etiqueta: 'Perfil (dones, habilidades, disponibilidad)', tipo: 'textarea' },
-    { clave: 'capacitaciones', etiqueta: 'Capacitaciones / entrenamiento', tipo: 'textarea' },
-    { clave: 'feedback', etiqueta: 'Feedback', tipo: 'textarea' },
-    { clave: 'reconocimiento', etiqueta: 'Reconocimiento', tipo: 'texto', completo: true },
-  ],
-};
-
 // ═════════ Gestión de Recursos ═════════
+/** Queda poco (según el stock mínimo de cada artículo) o ya no hay. */
+export function stockBajo(r: Registro): boolean {
+  const cantidad = Number(r['cantidad']) || 0;
+  return cantidad <= 0 || cantidad <= (Number(r['stockMinimo']) || 0);
+}
+
 export const INVENTARIO: ConfigCrud = {
   coleccion: 'inventario',
   titulo: 'Inventario',
   singular: 'Artículo',
   icono: 'inventory_2',
   modulo: 'recursos',
-  descripcion: 'Insumos y equipos de la iglesia.',
+  descripcion: 'Insumos y equipos de la iglesia. La cantidad cambia al registrar un ingreso o una entrega.',
   campoPrincipal: 'nombre',
   ordenarPor: 'nombre',
   escribir: 'recursos',
   borrar: 'recursos',
+  acciones: [
+    { clave: 'entrega', icono: 'outbox', etiqueta: 'Entrega', acceso: 'recursos', visibleSi: (r) => Number(r['cantidad']) > 0 },
+    { clave: 'ingreso', icono: 'move_to_inbox', etiqueta: 'Ingreso', acceso: 'recursos' },
+  ],
   campos: [
     { clave: 'nombre', etiqueta: 'Nombre', tipo: 'texto', requerido: true, enTabla: true },
     {
@@ -275,8 +287,24 @@ export const INVENTARIO: ConfigCrud = {
       enTabla: true,
       filtro: true,
     },
-    { clave: 'cantidad', etiqueta: 'Cantidad', tipo: 'numero', enTabla: true },
-    { clave: 'unidad', etiqueta: 'Unidad', tipo: 'texto' },
+    {
+      clave: 'cantidad',
+      etiqueta: 'Cantidad',
+      tipo: 'numero',
+      enTabla: true,
+      visibleSi: (m) => !m['id'], // al editar no: cambia con los movimientos
+      colorCelda: (r) => (Number(r['cantidad']) > 0 ? (stockBajo(r) ? 'ambar' : undefined) : 'rojo'),
+      ayuda: 'Cuántos hay ahora. Después cambia con "Ingreso" y "Entrega".',
+    },
+    {
+      clave: 'stockMinimo',
+      etiqueta: 'Stock mínimo',
+      tipo: 'numero',
+      enTabla: true,
+      ayuda: 'Avisa que queda poco cuando haya esta cantidad o menos (0 = avisar solo si se acaba).',
+    },
+    { clave: 'precio', etiqueta: 'Precio por unidad', tipo: 'moneda', enTabla: true },
+    { clave: 'unidad', etiqueta: 'Unidad (caja, paquete, kg…)', tipo: 'texto' },
     {
       clave: 'estado',
       etiqueta: 'Estado',

@@ -59,10 +59,9 @@ const MENU: SeccionMenu[] = [
     items: [{ ruta: '/eventos', etiqueta: 'Calendario', icono: 'event', color: 'var(--c-eventos)' }],
   },
   {
-    titulo: 'Ministerios & Voluntarios',
+    titulo: 'Ministerios',
     items: [
       { ruta: '/ministerios', etiqueta: 'Ministerios', icono: 'volunteer_activism', color: 'var(--c-ministerios)' },
-      { ruta: '/voluntarios', etiqueta: 'Voluntarios', icono: 'handshake', color: 'var(--c-ministerios)' },
     ],
   },
   {
