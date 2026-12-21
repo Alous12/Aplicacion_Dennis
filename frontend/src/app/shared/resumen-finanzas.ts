@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { MESES, moneda } from '../core/utilidades';
@@ -32,8 +32,8 @@ const nombreMes = (m: string) => MESES[Number(m.slice(5, 7)) - 1] ?? m;
 const corto = (m: string) => nombreMes(m).slice(0, 3);
 
 // Dos series con colores distinguibles también para daltónicos (azul / naranja oscuro).
-const COLOR_ENTRADAS = '#2f6fb5';
-const COLOR_EGRESOS = '#c2610c';
+const COLOR_ENTRADAS = 'var(--grafico-1)';
+const COLOR_EGRESOS = 'var(--grafico-2)';
 
 // Geometría del gráfico (unidades del viewBox).
 const ANCHO = 640;
@@ -112,25 +112,25 @@ function barra(x: number, y: number, ancho: number, alto: number): string {
           <span><i [style.background]="colorEntradas"></i>Entradas</span>
           <span><i [style.background]="colorEgresos"></i>Egresos</span>
         </div>
-        <div class="grafico" (mouseleave)="activo.set(null)">
-          <svg [attr.viewBox]="'0 0 ' + ancho + ' ' + alto" role="img" [attr.aria-label]="descripcion()">
+        <div class="grafico" #grafico (mouseleave)="activo.set(null)">
+          <svg [attr.viewBox]="'0 0 ' + ancho() + ' ' + alto" role="img" [attr.aria-label]="descripcion()">
             @for (t of geometria().marcas; track t.valor) {
-              <line class="rejilla" [attr.x1]="margen.izquierda" [attr.x2]="ancho - margen.derecha" [attr.y1]="t.y" [attr.y2]="t.y" />
+              <line class="rejilla" [attr.x1]="margen.izquierda" [attr.x2]="ancho() - margen.derecha" [attr.y1]="t.y" [attr.y2]="t.y" />
               <text class="eje" [attr.x]="margen.izquierda - 6" [attr.y]="t.y + 4" text-anchor="end">{{ t.texto }}</text>
             }
             @for (g of geometria().grupos; track g.mes; let i = $index) {
-              <path [attr.d]="g.entradas" [attr.fill]="colorEntradas" [attr.opacity]="activo() === null || activo() === i ? 1 : 0.45" />
-              <path [attr.d]="g.egresos" [attr.fill]="colorEgresos" [attr.opacity]="activo() === null || activo() === i ? 1 : 0.45" />
+              <path [attr.d]="g.entradas" [style.fill]="colorEntradas" [attr.opacity]="activo() === null || activo() === i ? 1 : 0.45" />
+              <path [attr.d]="g.egresos" [style.fill]="colorEgresos" [attr.opacity]="activo() === null || activo() === i ? 1 : 0.45" />
               <text class="eje" [class.actual]="i === geometria().grupos.length - 1" [attr.x]="g.centro" [attr.y]="alto - 8" text-anchor="middle">{{ g.etiqueta }}</text>
               <!-- Zona de toque más grande que las barras -->
               <rect class="zona" [attr.x]="g.zonaX" [attr.y]="margen.arriba" [attr.width]="g.zonaAncho" [attr.height]="alto - margen.arriba - margen.abajo"
                 (mouseenter)="activo.set(i)" (click)="activo.set(activo() === i ? null : i)" />
             }
-            <line class="base" [attr.x1]="margen.izquierda" [attr.x2]="ancho - margen.derecha" [attr.y1]="geometria().y0" [attr.y2]="geometria().y0" />
+            <line class="base" [attr.x1]="margen.izquierda" [attr.x2]="ancho() - margen.derecha" [attr.y1]="geometria().y0" [attr.y2]="geometria().y0" />
           </svg>
           @if (activo() !== null) {
             @let f = d.meses[activo()!];
-            <div class="tooltip" [style.left.%]="(geometria().grupos[activo()!].centro / ancho) * 100">
+            <div class="tooltip" [style.left.%]="(geometria().grupos[activo()!].centro / ancho()) * 100">
               <strong>{{ nombreMes(f.mes) }} {{ f.mes.slice(0, 4) }}</strong>
               <span><i [style.background]="colorEntradas"></i>Entradas <b>{{ moneda(f.entradas) }}</b></span>
               <span class="sub">Ofrendas/diezmos {{ moneda(f.ingresos) }} · Ventas {{ moneda(f.ventas) }}</span>
@@ -179,7 +179,9 @@ function barra(x: number, y: number, ancho: number, alto: number): string {
         color: var(--texto-2);
       }
       strong {
-        font-size: 1.5rem;
+        font-family: var(--fuente-titulo);
+        font-size: 22px;
+        font-weight: 800;
         font-variant-numeric: tabular-nums;
       }
     }
@@ -193,10 +195,10 @@ function barra(x: number, y: number, ancho: number, alto: number): string {
         font-size: 16px;
       }
       &.bien {
-        color: #15803d;
+        color: var(--exito);
       }
       &.mal {
-        color: #b91c1c;
+        color: var(--peligro);
       }
       &.neutro {
         color: var(--texto-2);
@@ -253,7 +255,7 @@ function barra(x: number, y: number, ancho: number, alto: number): string {
       transform: translateX(-50%);
       background: var(--superficie);
       border: 1px solid var(--borde);
-      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12);
+      box-shadow: var(--sombra-alta);
       border-radius: 10px;
       padding: 8px 10px;
       font-size: 0.8rem;
@@ -286,7 +288,9 @@ export class ResumenFinanzasTarjeta {
   readonly nombreMes = nombreMes;
   readonly colorEntradas = COLOR_ENTRADAS;
   readonly colorEgresos = COLOR_EGRESOS;
-  readonly ancho = ANCHO;
+  /** Ancho real del gráfico en píxeles: el texto del eje no crece con la pantalla. */
+  readonly ancho = signal(ANCHO);
+  private readonly contenedor = viewChild<ElementRef<HTMLElement>>('grafico');
   readonly alto = ALTO;
   readonly margen = MARGEN;
 
@@ -298,7 +302,7 @@ export class ResumenFinanzasTarjeta {
     const y0 = ALTO - MARGEN.abajo;
     const altoUtil = y0 - MARGEN.arriba;
     const y = (v: number) => y0 - (v / tope) * altoUtil;
-    const anchoGrupo = (ANCHO - MARGEN.izquierda - MARGEN.derecha) / Math.max(1, filas.length);
+    const anchoGrupo = (this.ancho() - MARGEN.izquierda - MARGEN.derecha) / Math.max(1, filas.length);
     const anchoBarra = Math.min(28, (anchoGrupo - 16) / 2);
     const separacion = 2; // espacio entre las dos barras del mes
     return {
@@ -328,6 +332,13 @@ export class ResumenFinanzasTarjeta {
   });
 
   constructor() {
+    effect((alLimpiar) => {
+      const el = this.contenedor()?.nativeElement;
+      if (!el || typeof ResizeObserver === 'undefined') return;
+      const obs = new ResizeObserver(([e]) => this.ancho.set(Math.max(280, Math.round(e.contentRect.width))));
+      obs.observe(el);
+      alLimpiar(() => obs.disconnect());
+    });
     this.api
       .get<ResumenFinanzas>(`finanzas/resumen?mes=${mesActual()}&meses=6`)
       .then((d) => this.datos.set(d))

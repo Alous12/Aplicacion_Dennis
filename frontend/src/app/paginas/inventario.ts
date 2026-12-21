@@ -31,10 +31,10 @@ type TipoMovimiento = 'ingreso' | 'entrega' | 'ajuste';
               <li>
                 <span>
                   <strong>{{ a['nombre'] }}</strong><br />
-                  <span class="texto-2 pequeno">{{ a['stockMinimo'] ? 'Mínimo: ' + a['stockMinimo'] : 'Sin stock mínimo' }}</span>
+                  <span class="texto-2 pequeno">{{ a['stockMinimo'] ? 'Mínimo: ' + a['stockMinimo'] : 'Sin stock mínimo' }}{{ a['unidad'] ? ' · Unidad: ' + a['unidad'] : '' }}</span>
                 </span>
                 <span class="derecha">
-                  <span class="insignia" [class]="+a['cantidad'] > 0 ? 'ambar' : 'rojo'">{{ +a['cantidad'] > 0 ? 'Quedan ' + conUnidad(a, a['cantidad']) : 'Agotado' }}</span>
+                  <span class="insignia" [class]="+a['cantidad'] > 0 ? 'ambar' : 'rojo'">{{ +a['cantidad'] > 0 ? 'Quedan ' + a['cantidad'] : 'Agotado' }}</span>
                   @if (gestor()) {
                     <button class="btn" type="button" (click)="abrir(a, 'ingreso')"><span class="icono">move_to_inbox</span> Ingreso</button>
                   }
@@ -49,7 +49,10 @@ type TipoMovimiento = 'ingreso' | 'entrega' | 'ajuste';
     <app-modal [abierto]="!!articulo()" [titulo]="tituloModal()" (cerrar)="articulo.set(null)">
       @if (articulo(); as a) {
         <p class="disponible">
-          Hay <strong>{{ conUnidad(a, a['cantidad'] || 0) }}</strong> en el inventario
+          Hay <strong>{{ a['cantidad'] || 0 }}</strong> en el inventario
+          @if (a['unidad']) {
+            <span class="texto-2">· Unidad: {{ a['unidad'] }}</span>
+          }
           @if (a['precio']) {
             <span class="texto-2">· {{ moneda(a['precio']) }} por unidad</span>
           }
@@ -163,10 +166,6 @@ export class Inventario {
     () => ({ entrega: 'Cantidad que se entrega', ingreso: 'Cantidad que ingresa', ajuste: 'Cantidad real que hay' })[this.tipo()],
   );
 
-  conUnidad(a: Registro, cantidad: unknown) {
-    return [cantidad, a['unidad']].filter((x) => x !== '' && x !== undefined).join(' ');
-  }
-
   async abrir(a: Registro, tipo: TipoMovimiento) {
     this.cantidad = null;
     this.fecha = hoy();
@@ -201,7 +200,7 @@ export class Inventario {
     if (this.excede(a)) return `Solo hay ${hay}`;
     const queda = Math.round((hay + (this.tipo() === 'entrega' ? -n : n)) * 100) / 100;
     const valor = this.tipo() === 'entrega' && a['precio'] ? ` · Valor: ${moneda(n * Number(a['precio']))}` : '';
-    return `Quedarán ${this.conUnidad(a, queda)}${valor}`;
+    return `Quedarán ${queda}${valor}`;
   }
 
   async guardar(a: Registro, invalido: boolean | null) {
@@ -227,7 +226,7 @@ export class Inventario {
     try {
       const r = await this.api.post<{ cantidad: number }>(`inventario/${a.id}/movimientos`, datos);
       this.api.invalidar('inventario');
-      this.notif.exito(`${hecho}. Quedan ${this.conUnidad(a, r.cantidad)} de ${a['nombre']}.`);
+      this.notif.exito(`${hecho}. Quedan ${r.cantidad} de ${a['nombre']}.`);
       this.articulo.set(null);
     } catch (e) {
       this.notif.error(mensajeError(e));

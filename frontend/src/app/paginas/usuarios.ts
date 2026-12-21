@@ -43,7 +43,7 @@ interface UsuarioApp {
           </p>
         </div>
         <div class="acciones">
-          <button class="btn btn-primario" type="button" (click)="abrirNuevo()"><span class="icono">person_add</span> Nuevo usuario</button>
+          <button class="btn btn-primario fab-movil" type="button" (click)="abrirNuevo()"><span class="icono">person_add</span> Nuevo usuario</button>
         </div>
       </div>
 
@@ -266,8 +266,8 @@ interface UsuarioApp {
       background: var(--superficie-2);
       color: var(--texto-2);
       &.lleno {
-        background: var(--modulo);
-        color: #fff;
+        background: var(--primario);
+        color: var(--sobre-primario);
       }
     }
     .espacio {

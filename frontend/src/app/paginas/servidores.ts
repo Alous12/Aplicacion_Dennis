@@ -37,7 +37,7 @@ interface Borrador {
         </div>
         @if (gestor()) {
           <div class="acciones">
-            <button class="btn btn-primario" type="button" (click)="nuevo()" [disabled]="!ministerios().length">
+            <button class="btn btn-primario fab-movil" type="button" (click)="nuevo()" [disabled]="!ministerios().length">
               <span class="icono">person_add</span> Añadir servidor
             </button>
           </div>
@@ -182,8 +182,8 @@ interface Borrador {
       display: grid;
       place-items: center;
       font-weight: 700;
-      color: #fff;
-      background: var(--c-ministerios);
+      color: var(--primario);
+      background: var(--primario-claro);
     }
     .datos {
       display: flex;

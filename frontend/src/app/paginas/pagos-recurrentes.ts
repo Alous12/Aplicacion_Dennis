@@ -24,7 +24,7 @@ type Estado = 'vencido' | 'pronto' | 'al-dia' | 'pausado';
           <p>Avisa cuántos días faltan para cada pago. Al registrarlo se anota en Pagos y la fecha pasa al siguiente periodo.</p>
         </div>
         <div class="acciones">
-          <button class="btn btn-primario" type="button" (click)="nuevo()"><span class="icono">add</span> Nuevo</button>
+          <button class="btn btn-primario fab-movil" type="button" (click)="nuevo()"><span class="icono">add</span> Nuevo</button>
         </div>
       </div>
 

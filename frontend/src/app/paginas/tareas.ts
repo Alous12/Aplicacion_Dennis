@@ -50,7 +50,7 @@ interface Borrador {
         </div>
         <div class="acciones">
           <button class="btn" type="button" (click)="nuevo('reporte')"><span class="icono">campaign</span> Reportar algo</button>
-          <button class="btn btn-primario" type="button" (click)="nuevo('tarea')"><span class="icono">add_task</span> Nueva tarea</button>
+          <button class="btn btn-primario fab-movil" type="button" (click)="nuevo('tarea')"><span class="icono">add_task</span> Nueva tarea</button>
         </div>
       </div>
 
@@ -219,10 +219,10 @@ interface Borrador {
         font-weight: 600;
       }
       &[data-estado='en_progreso'] h2 .icono {
-        color: #b45309;
+        color: var(--aviso);
       }
       &[data-estado='concluido'] h2 .icono {
-        color: #15803d;
+        color: var(--exito);
       }
     }
     .tarea {

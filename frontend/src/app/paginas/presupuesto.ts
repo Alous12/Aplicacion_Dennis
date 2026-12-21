@@ -94,9 +94,9 @@ import { mesActual, type ResumenFinanzas } from '../shared/resumen-finanzas';
       min-width: 80px;
       div {
         height: 100%;
-        background: #2f6fb5;
+        background: var(--grafico-1);
         &.excedido {
-          background: #b91c1c;
+          background: var(--peligro);
         }
       }
     }

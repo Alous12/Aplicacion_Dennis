@@ -218,7 +218,7 @@ const PASOS = ['planificado', 'publicado', 'realizado', 'evaluado'];
         .punto {
           background: var(--modulo);
           border-color: var(--modulo);
-          color: #fff;
+          color: var(--sobre-primario);
         }
       }
       .actual .punto {
@@ -234,7 +234,7 @@ const PASOS = ['planificado', 'publicado', 'realizado', 'evaluado'];
       cursor: pointer;
       padding: 0 2px;
       &.on {
-        color: #f5a623;
+        color: var(--grafico-2);
       }
     }
     .lista-personas {

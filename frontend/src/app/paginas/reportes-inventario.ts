@@ -71,6 +71,7 @@ const TIPOS: Record<string, { etiqueta: string; color: string }> = {
                   <th>Producto</th>
                   <th>Movimiento</th>
                   <th class="num">Cantidad</th>
+                  <th>Unidad</th>
                   <th class="num">Precio</th>
                   <th class="num">Total</th>
                   <th>Entregó</th>
@@ -88,7 +89,8 @@ const TIPOS: Record<string, { etiqueta: string; color: string }> = {
                       <div class="texto-2 pequeno detalle">{{ m['notas'] ? m['notas'] + ' · ' : '' }}Registró {{ m['creadoPor'] }}</div>
                     </td>
                     <td data-label="Movimiento"><span class="insignia" [class]="tipo(m).color">{{ tipo(m).etiqueta }}</span></td>
-                    <td data-label="Cantidad" class="num">{{ m['cambio'] > 0 ? '+' : '−' }}{{ m['cantidad'] }} {{ m['unidad'] }}</td>
+                    <td data-label="Cantidad" class="num">{{ m['cambio'] > 0 ? '+' : '−' }}{{ m['cantidad'] }}</td>
+                    <td data-label="Unidad">{{ m['unidad'] || '—' }}</td>
                     <td data-label="Precio" class="num">{{ m['precioUnitario'] ? moneda(m['precioUnitario']) : '—' }}</td>
                     <td data-label="Total" class="num">{{ m['precioUnitario'] ? moneda(m['total']) : '—' }}</td>
                     <td data-label="Entregó">{{ m['entrega'] || '—' }}</td>

@@ -40,7 +40,7 @@ interface Borrador {
           <p>Anota cada necesidad por separado. Los indicadores muestran qué ministerio necesita más prioridad.</p>
         </div>
         <div class="acciones">
-          <button class="btn btn-primario" type="button" (click)="nuevo()" [disabled]="!ministerios().length">
+          <button class="btn btn-primario fab-movil" type="button" (click)="nuevo()" [disabled]="!ministerios().length">
             <span class="icono">add</span> Nueva necesidad
           </button>
         </div>
@@ -174,9 +174,9 @@ interface Borrador {
       border-left: 5px solid var(--nivel);
       background: var(--superficie);
       .icono { color: var(--nivel); }
-      &[data-nivel='rojo'] { --nivel: #c62f2f; }
-      &[data-nivel='ambar'] { --nivel: #d18a00; }
-      &[data-nivel='verde'] { --nivel: #23854f; }
+      &[data-nivel='rojo'] { --nivel: var(--nivel-rojo); }
+      &[data-nivel='ambar'] { --nivel: var(--nivel-ambar); }
+      &[data-nivel='verde'] { --nivel: var(--nivel-verde); }
     }
     .lista {
       display: grid;

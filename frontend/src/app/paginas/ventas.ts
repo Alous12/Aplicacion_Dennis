@@ -544,8 +544,8 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
         height: 22px;
         padding: 0 6px;
         border-radius: 11px;
-        background: var(--modulo);
-        color: #fff;
+        background: var(--primario);
+        color: var(--sobre-primario);
         font-size: 0.75rem;
         font-weight: 700;
         display: grid;
@@ -617,6 +617,7 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
       inset: 0;
       z-index: 60;
       background: #fff;
+      color: #1E1730;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -632,7 +633,7 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
         font-size: 2rem;
       }
       small {
-        color: var(--texto-2);
+        color: #5E5672;
       }
     }
   `,

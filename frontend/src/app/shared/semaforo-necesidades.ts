@@ -71,9 +71,9 @@ export interface FilaSemaforo {
       margin-right: 5px;
       vertical-align: -1px;
     }
-    [data-nivel='rojo'] { --nivel: #c62f2f; }
-    [data-nivel='ambar'] { --nivel: #d18a00; }
-    [data-nivel='verde'] { --nivel: #23854f; }
+    [data-nivel='rojo'] { --nivel: var(--nivel-rojo); }
+    [data-nivel='ambar'] { --nivel: var(--nivel-ambar); }
+    [data-nivel='verde'] { --nivel: var(--nivel-verde); }
     .punto { background: var(--nivel); }
     .rejilla {
       display: grid;

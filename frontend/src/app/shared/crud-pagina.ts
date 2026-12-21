@@ -28,9 +28,9 @@ const normalizar = (s: string) =>
       justify-content: center;
       color: var(--texto-2);
       &.encendido {
-        color: #15803d;
-        border-color: color-mix(in srgb, #15803d 40%, transparent);
-        background: color-mix(in srgb, #15803d 8%, transparent);
+        color: var(--i-verde-t);
+        border-color: color-mix(in srgb, var(--exito) 45%, transparent);
+        background: var(--i-verde-f);
       }
     }
     tr.apagado td:not(.acciones-celda) {
@@ -52,7 +52,7 @@ const normalizar = (s: string) =>
             <span class="icono">download</span> CSV
           </button>
           @if (puedeEscribir()) {
-            <button class="btn btn-primario" type="button" (click)="nuevo()">
+            <button class="btn btn-primario fab-movil" type="button" (click)="nuevo()">
               <span class="icono">add</span> Nuevo
             </button>
           }

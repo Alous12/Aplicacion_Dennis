@@ -39,7 +39,7 @@ const ESTADOS: Record<string, { etiqueta: string; color: string }> = {
         <div class="acciones">
           <a class="btn" routerLink="/ventas"><span class="icono">point_of_sale</span> Ventas</a>
           <button class="btn" type="button" (click)="exportar()" [disabled]="!filtrados().length"><span class="icono">download</span> CSV</button>
-          <button class="btn btn-primario" type="button" (click)="nuevo()"><span class="icono">add</span> Nuevo pedido</button>
+          <button class="btn btn-primario fab-movil" type="button" (click)="nuevo()"><span class="icono">add</span> Nuevo pedido</button>
         </div>
       </div>
 

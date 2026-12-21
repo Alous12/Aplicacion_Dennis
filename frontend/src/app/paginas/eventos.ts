@@ -24,7 +24,7 @@ type Vista = 'proximos' | 'pasados' | 'todos';
           <h1><span class="icono">event</span>Eventos & Cultos</h1>
           <p>Planificación → calendario → publicación → inscripción → ejecución → asistencia → evaluación.</p>
         </div>
-        <button class="btn btn-primario" type="button" (click)="nuevo()"><span class="icono">add</span> Nuevo evento</button>
+        <button class="btn btn-primario fab-movil" type="button" (click)="nuevo()"><span class="icono">add</span> Nuevo evento</button>
       </div>
 
       <div class="barra-filtros">

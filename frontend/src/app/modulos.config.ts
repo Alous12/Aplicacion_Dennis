@@ -299,12 +299,13 @@ export const INVENTARIO: ConfigCrud = {
     {
       clave: 'stockMinimo',
       etiqueta: 'Stock mínimo',
+      etiquetaTabla: 'Mínimo',
       tipo: 'numero',
       enTabla: true,
       ayuda: 'Avisa que queda poco cuando haya esta cantidad o menos (0 = avisar solo si se acaba).',
     },
-    { clave: 'precio', etiqueta: 'Precio por unidad', tipo: 'moneda', enTabla: true },
-    { clave: 'unidad', etiqueta: 'Unidad (caja, paquete, kg…)', tipo: 'texto' },
+    { clave: 'precio', etiqueta: 'Precio por unidad', etiquetaTabla: 'Precio', tipo: 'moneda', enTabla: true },
+    { clave: 'unidad', etiqueta: 'Unidad de medida', etiquetaTabla: 'Unidad', tipo: 'texto', enTabla: true, ayuda: 'En qué se cuenta: cajas, paquetes, kg… Puedes dejarlo vacío.' },
     {
       clave: 'estado',
       etiqueta: 'Estado',
