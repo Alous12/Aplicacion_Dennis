@@ -389,6 +389,26 @@ export const MANTENIMIENTOS: ConfigCrud = {
 };
 
 // ═════════ Tesorería ═════════
+/** Conteo del dinero: quién contó y el testigo que lo acompañó (nombres escritos). */
+const CAMPOS_CONTEO: Campo[] = [
+  {
+    clave: 'contador',
+    etiqueta: 'Nombre de quien contó',
+    etiquetaTabla: 'Contó',
+    tipo: 'texto',
+    enTabla: true,
+    ayuda: 'Persona que contó el dinero.',
+  },
+  {
+    clave: 'testigo',
+    etiqueta: 'Nombre del testigo',
+    etiquetaTabla: 'Testigo',
+    tipo: 'texto',
+    enTabla: true,
+    ayuda: 'Persona que acompañó el conteo.',
+  },
+];
+
 export const INGRESOS: ConfigCrud = {
   coleccion: 'ingresos',
   titulo: 'Ofrendas, diezmos e ingresos',
@@ -440,6 +460,7 @@ export const INGRESOS: ConfigCrud = {
     { clave: 'monto', etiqueta: 'Monto', tipo: 'moneda', requerido: true, enTabla: true },
     { clave: 'personaId', etiqueta: 'Donante (persona registrada)', tipo: 'relacion', relacion: 'personas' },
     { clave: 'donante', etiqueta: 'Donante (otro / nombre libre)', tipo: 'texto' },
+    ...CAMPOS_CONTEO,
     { clave: 'descripcion', etiqueta: 'Descripción', tipo: 'textarea' },
   ],
 };
@@ -469,6 +490,7 @@ export const INGRESOS_HOGAR: ConfigCrud = {
     { clave: 'monto', etiqueta: 'Monto', tipo: 'moneda', requerido: true, enTabla: true },
     { clave: 'personaId', etiqueta: 'Donante (persona registrada)', tipo: 'relacion', relacion: 'personas' },
     { clave: 'donante', etiqueta: 'Donante (otro / nombre libre)', tipo: 'texto' },
+    ...CAMPOS_CONTEO,
     { clave: 'descripcion', etiqueta: 'Descripción', tipo: 'textarea' },
   ],
 };

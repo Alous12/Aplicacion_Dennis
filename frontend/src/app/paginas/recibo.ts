@@ -48,6 +48,14 @@ import { METODO_PAGO, textoTipo } from '../modulos.config';
             <dd>{{ tipoTexto() }}{{ r['descripcion'] ? ' — ' + r['descripcion'] : '' }}</dd>
             <dt>Método de pago</dt>
             <dd>{{ etiqueta(metodos, r['metodo']) }}</dd>
+            @if (r['contador']) {
+              <dt>Contado por</dt>
+              <dd>{{ r['contador'] }}</dd>
+            }
+            @if (r['testigo']) {
+              <dt>Testigo del conteo</dt>
+              <dd>{{ r['testigo'] }}</dd>
+            }
           </dl>
 
           <div class="monto">

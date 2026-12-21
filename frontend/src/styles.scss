@@ -1056,7 +1056,8 @@ input[type='radio'] {
   app-shell .fondo-menu {
     display: none !important;
   }
-  app-shell .contenido {
+  app-shell .contenido,
+  app-shell .columna {
     margin: 0 !important;
     padding: 0 !important;
   }

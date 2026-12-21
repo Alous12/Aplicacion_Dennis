@@ -1,11 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { mensajeError } from '../core/auth.interceptor';
+import { AuthService } from '../core/auth.service';
 import { ConfigService } from '../core/config.service';
 import { ApiService } from '../core/api.service';
 import type { Opcion, Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
-import { aISO, descargarCSV, fechaCorta, MESES, moneda } from '../core/utilidades';
+import { deISO, descargarCSV, fechaCorta, fechaLarga, hoy, MESES, moneda, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
 import { CATEGORIA_EGRESO, METODO_PAGO, textoOrigen, textoTipo } from '../modulos.config';
 
 interface Fila {
@@ -18,6 +19,7 @@ interface Fila {
 /** Método de pago de un ingreso, pago o venta. */
 const metodoDe = (r: Registro) => String(r['metodo'] || r['metodoPago'] || '');
 const sumar = (l: Registro[], campo: string) => l.reduce((a, r) => a + (Number(r[campo]) || 0), 0);
+const porFecha = (a: Registro, b: Registro) => String(a['fecha']).localeCompare(String(b['fecha']));
 
 /** Agrupa una lista sumando un campo; devuelve filas ordenadas de mayor a menor. */
 function agrupar(lista: Registro[], campo: string, montoCampo: string, etiquetas: (v: string) => string): Fila[] {
@@ -31,171 +33,382 @@ function agrupar(lista: Registro[], campo: string, montoCampo: string, etiquetas
 
 const etiquetaDe = (lista: Opcion[]) => (v: string) => lista.find((o) => o.valor === v)?.etiqueta ?? v;
 
-/** Reportes financieros por periodo: resumen, desgloses, comparación con presupuesto y tendencia mensual. */
+type Atajo = 'mes' | 'mesAnterior' | 'anio' | 'anioAnterior';
+
+/** Rango de fechas de cada atajo. */
+function rangoDe(a: Atajo): { desde: string; hasta: string } {
+  const h = new Date();
+  switch (a) {
+    case 'mes':
+      return { desde: primerDiaMes(h), hasta: ultimoDiaMes(h) };
+    case 'mesAnterior': {
+      const m = new Date(h.getFullYear(), h.getMonth() - 1, 1);
+      return { desde: primerDiaMes(m), hasta: ultimoDiaMes(m) };
+    }
+    case 'anio':
+      return { desde: `${h.getFullYear()}-01-01`, hasta: `${h.getFullYear()}-12-31` };
+    case 'anioAnterior':
+      return { desde: `${h.getFullYear() - 1}-01-01`, hasta: `${h.getFullYear() - 1}-12-31` };
+  }
+}
+
+/** Reportes financieros por rango de fechas: resumen, desgloses, presupuesto, tendencia mensual y reporte imprimible. */
 @Component({
   selector: 'app-reportes',
   imports: [FormsModule],
   host: { style: '--modulo: var(--c-tesoreria)' },
   template: `
     <div class="pagina">
-      <div class="pagina-encabezado">
-        <div>
-          <h1><span class="icono">bar_chart</span>Reportes financieros</h1>
-          <p>{{ config.nombre() }} · {{ periodoTexto() }}{{ metodo() ? ' · Solo ' + nombreMetodo(metodo()) : '' }}</p>
+      <!-- ═════ Vista en pantalla (no se imprime) ═════ -->
+      <div class="no-imprimir">
+        <div class="pagina-encabezado">
+          <div>
+            <h1><span class="icono">bar_chart</span>Reportes financieros</h1>
+            <p>{{ config.nombre() }} · {{ periodoTexto() }}{{ metodo() ? ' · Solo ' + nombreMetodo(metodo()) : '' }}</p>
+          </div>
+          <div class="acciones">
+            <button class="btn" type="button" (click)="imprimir()" [disabled]="cargando()"><span class="icono">print</span> Imprimir reporte</button>
+            <button class="btn" type="button" (click)="exportar()"><span class="icono">download</span> CSV</button>
+          </div>
         </div>
-        <div class="acciones no-imprimir">
-          <button class="btn" type="button" (click)="imprimir()"><span class="icono">print</span> Imprimir / PDF</button>
-          <button class="btn" type="button" (click)="exportar()"><span class="icono">download</span> CSV</button>
-        </div>
-      </div>
 
-      <div class="barra-filtros no-imprimir">
-        <select class="control" [ngModel]="anio()" (ngModelChange)="anio.set(+$event); cargar()" aria-label="Año">
-          @for (a of anios; track a) {
-            <option [value]="a">{{ a }}</option>
-          }
-        </select>
-        <select class="control" [ngModel]="mes()" (ngModelChange)="mes.set(+$event)" aria-label="Mes">
-          <option [value]="0">Todo el año</option>
-          @for (m of meses; track $index) {
-            <option [value]="$index + 1">{{ m }}</option>
-          }
-        </select>
-        <div class="chips" style="margin: 0" role="group" aria-label="Método de pago">
+        <div class="barra-filtros">
+          <div class="chips" style="margin: 0" role="group" aria-label="Periodo">
+            @for (a of atajos; track a.clave) {
+              <button type="button" class="chip" [class.activo]="atajoActivo() === a.clave" [attr.aria-pressed]="atajoActivo() === a.clave" (click)="usarAtajo(a.clave)">
+                {{ a.etiqueta }}
+              </button>
+            }
+          </div>
+          <label class="fecha-filtro">
+            <span>Desde</span>
+            <input class="control" type="date" aria-label="Desde" [max]="hasta()" [ngModel]="desde()" (ngModelChange)="cambiarFecha('desde', $event)" />
+          </label>
+          <label class="fecha-filtro">
+            <span>Hasta</span>
+            <input class="control" type="date" aria-label="Hasta" [min]="desde()" [ngModel]="hasta()" (ngModelChange)="cambiarFecha('hasta', $event)" />
+          </label>
+        </div>
+        <div class="chips" role="group" aria-label="Método de pago">
           <button type="button" class="chip" [class.activo]="!metodo()" [attr.aria-pressed]="!metodo()" (click)="metodo.set('')">Total</button>
           @for (m of metodos; track m.valor) {
             <button type="button" class="chip" [class.activo]="metodo() === m.valor" [attr.aria-pressed]="metodo() === m.valor" (click)="metodo.set(m.valor)">{{ m.etiqueta }}</button>
           }
         </div>
-      </div>
 
-      @if (cargando()) {
-        <div class="cargando"></div>
-      } @else {
-        <div class="estadisticas">
-          <div class="estadistica positivo"><div class="etiqueta">Ofrendas / diezmos / donaciones</div><div class="valor">{{ moneda(t().ingresos) }}</div></div>
-          <div class="estadistica positivo"><div class="etiqueta">Ventas</div><div class="valor">{{ moneda(t().ventas) }}</div></div>
-          <div class="estadistica negativo"><div class="etiqueta">Pagos y gastos</div><div class="valor">{{ moneda(t().egresos) }}</div></div>
-          <div class="estadistica" [class.positivo]="t().balance >= 0" [class.negativo]="t().balance < 0">
-            <div class="etiqueta">Balance</div>
-            <div class="valor">{{ moneda(t().balance) }}</div>
+        @if (cargando()) {
+          <div class="cargando"></div>
+        } @else {
+          <div class="estadisticas">
+            <div class="estadistica"><div class="etiqueta">Ofrendas / diezmos / donaciones</div><div class="valor">{{ moneda(t().ingresos) }}</div></div>
+            <div class="estadistica"><div class="etiqueta">Ventas</div><div class="valor">{{ moneda(t().ventas) }}</div></div>
+            <div class="estadistica"><div class="etiqueta">Pagos y gastos</div><div class="valor">{{ moneda(t().egresos) }}</div></div>
+            <div class="estadistica" [class.positivo]="t().balance >= 0" [class.negativo]="t().balance < 0">
+              <div class="etiqueta">Balance</div>
+              <div class="valor">{{ moneda(t().balance) }}</div>
+            </div>
           </div>
-        </div>
 
-        <!-- Siempre con el total, aunque arriba se filtre por un método -->
-        <section class="tarjeta mb">
-          <div class="tarjeta-titulo"><span class="icono">payments</span> Por método de pago</div>
-          <div class="tabla-contenedor" style="box-shadow: none">
-            <table class="tabla por-metodo">
-              <thead>
-                <tr><th>Método</th><th class="num">Ofrendas / diezmos</th><th class="num">Ventas</th><th class="num">Pagos y gastos</th><th class="num">Balance</th></tr>
-              </thead>
-              <tbody>
-                @for (f of porMetodo(); track f.clave) {
-                  <tr [class.elegido]="metodo() === f.clave" [class.fila-total]="f.clave === 'total'">
-                    <td data-label="Método" class="principal">{{ f.etiqueta }}</td>
-                    <td data-label="Ofrendas / diezmos" class="num">{{ moneda(f.ingresos) }} <span class="texto-2 pequeno">({{ f.nIngresos }})</span></td>
-                    <td data-label="Ventas" class="num">{{ moneda(f.ventas) }} <span class="texto-2 pequeno">({{ f.nVentas }})</span></td>
-                    <td data-label="Pagos y gastos" class="num">{{ moneda(f.egresos) }} <span class="texto-2 pequeno">({{ f.nEgresos }})</span></td>
-                    <td data-label="Balance" class="num negrita" [class.rojo-texto]="f.balance < 0">{{ moneda(f.balance) }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-          <p class="texto-2 pequeno" style="margin-bottom: 0">Entre paréntesis, cuántos registros hay.</p>
-        </section>
-
-        @if (mes() === 0) {
+          <!-- Siempre con el total, aunque arriba se filtre por un método -->
           <section class="tarjeta mb">
-            <div class="tarjeta-titulo"><span class="icono">calendar_month</span> Balance mes a mes ({{ anio() }})</div>
+            <div class="tarjeta-titulo"><span class="icono">payments</span> Por método de pago</div>
             <div class="tabla-contenedor" style="box-shadow: none">
-              <table class="tabla">
+              <table class="tabla por-metodo">
                 <thead>
-                  <tr><th>Mes</th><th class="num">Entradas</th><th class="num">Salidas</th><th class="num">Balance</th></tr>
+                  <tr><th>Método</th><th class="num">Ofrendas / diezmos</th><th class="num">Ventas</th><th class="num">Pagos y gastos</th><th class="num">Balance</th></tr>
                 </thead>
                 <tbody>
-                  @for (f of porMes(); track f.mes) {
-                    <tr>
-                      <td data-label="Mes" class="principal">{{ f.mes }}</td>
-                      <td data-label="Entradas" class="num">{{ moneda(f.entradas) }}</td>
-                      <td data-label="Salidas" class="num">{{ moneda(f.salidas) }}</td>
+                  @for (f of porMetodo(); track f.clave) {
+                    <tr [class.elegido]="metodo() === f.clave" [class.fila-total]="f.clave === 'total'">
+                      <td data-label="Método" class="principal">{{ f.etiqueta }}</td>
+                      <td data-label="Ofrendas / diezmos" class="num">{{ moneda(f.ingresos) }} <span class="texto-2 pequeno">({{ f.nIngresos }})</span></td>
+                      <td data-label="Ventas" class="num">{{ moneda(f.ventas) }} <span class="texto-2 pequeno">({{ f.nVentas }})</span></td>
+                      <td data-label="Pagos y gastos" class="num">{{ moneda(f.egresos) }} <span class="texto-2 pequeno">({{ f.nEgresos }})</span></td>
                       <td data-label="Balance" class="num negrita" [class.rojo-texto]="f.balance < 0">{{ moneda(f.balance) }}</td>
                     </tr>
                   }
                 </tbody>
               </table>
             </div>
+            <p class="texto-2 pequeno" style="margin-bottom: 0">Entre paréntesis, cuántos registros hay.</p>
           </section>
-        }
 
-        <div class="rejilla">
-          @for (b of bloques(); track b.titulo) {
-            <section class="tarjeta">
-              <div class="tarjeta-titulo"><span class="icono">{{ b.icono }}</span> {{ b.titulo }}</div>
-              @if (!b.filas.length) {
-                <p class="texto-2">Sin datos en el periodo.</p>
-              } @else {
-                <ul class="barras">
-                  @for (f of b.filas; track f.clave) {
-                    <li [title]="f.etiqueta + ': ' + moneda(f.monto) + (f.presupuesto ? ' de ' + moneda(f.presupuesto) + ' presupuestado' : '')">
-                      <div class="fila-texto">
-                        <span>{{ f.etiqueta }}</span>
-                        <strong>{{ moneda(f.monto) }}</strong>
-                      </div>
-                      <div class="pista">
-                        <div class="barra" [style.width.%]="ancho(f, b.maximo)"></div>
-                        @if (f.presupuesto) {
-                          <div class="meta" [style.left.%]="(f.presupuesto / b.maximo) * 100"></div>
-                        }
-                      </div>
-                      @if (f.presupuesto) {
-                        <div class="pequeno texto-2">
-                          Presupuesto {{ moneda(f.presupuesto) }} ·
-                          <span [class.rojo-texto]="b.tipo === 'egreso' && f.monto > f.presupuesto">{{ porcentaje(f) }}% ejecutado</span>
-                        </div>
-                      }
-                    </li>
-                  }
-                </ul>
-                <div class="fila-texto total"><span>Total</span><strong>{{ moneda(b.total) }}</strong></div>
-              }
+          @if (porMes().length > 1) {
+            <section class="tarjeta mb">
+              <div class="tarjeta-titulo"><span class="icono">calendar_month</span> Balance mes a mes</div>
+              <div class="tabla-contenedor" style="box-shadow: none">
+                <table class="tabla">
+                  <thead>
+                    <tr><th>Mes</th><th class="num">Entradas</th><th class="num">Salidas</th><th class="num">Balance</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (f of porMes(); track f.mes) {
+                      <tr>
+                        <td data-label="Mes" class="principal">{{ f.mes }}</td>
+                        <td data-label="Entradas" class="num">{{ moneda(f.entradas) }}</td>
+                        <td data-label="Salidas" class="num">{{ moneda(f.salidas) }}</td>
+                        <td data-label="Balance" class="num negrita" [class.rojo-texto]="f.balance < 0">{{ moneda(f.balance) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
             </section>
           }
-        </div>
-        <section class="tarjeta mt">
-          <div class="tarjeta-titulo"><span class="icono">list_alt</span> Detalle de pagos y gastos{{ metodo() ? ' · ' + nombreMetodo(metodo()) : '' }}</div>
-          @if (!pagos().length) {
-            <p class="texto-2">Sin pagos en el periodo{{ metodo() ? ' con ese método' : '' }}.</p>
-          } @else {
-            <div class="tabla-contenedor" style="box-shadow: none">
-              <table class="tabla">
-                <thead>
-                  <tr><th>Fecha</th><th>Concepto</th><th>Pagado a</th><th>Método</th><th class="num">Monto</th></tr>
-                </thead>
-                <tbody>
-                  @for (p of pagos(); track p.id) {
-                    <tr>
-                      <td data-label="Fecha">{{ fechaCorta(p['fecha']) }}</td>
-                      <td data-label="Concepto" class="principal">{{ p['concepto'] }}</td>
-                      <td data-label="Pagado a">{{ p['beneficiario'] || '—' }}</td>
-                      <td data-label="Método"><span class="insignia gris">{{ nombreMetodo(metodoDe(p)) }}</span></td>
-                      <td data-label="Monto" class="num">{{ moneda(p['monto']) }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-            <div class="fila-texto total"><span>Total ({{ pagos().length }})</span><strong>{{ moneda(t().egresos) }}</strong></div>
+
+          <div class="rejilla">
+            @for (b of bloques(); track b.titulo) {
+              <section class="tarjeta">
+                <div class="tarjeta-titulo"><span class="icono">{{ b.icono }}</span> {{ b.titulo }}</div>
+                @if (!b.filas.length) {
+                  <p class="texto-2">Sin datos en el periodo.</p>
+                } @else {
+                  <ul class="barras">
+                    @for (f of b.filas; track f.clave) {
+                      <li [title]="f.etiqueta + ': ' + moneda(f.monto) + (f.presupuesto ? ' de ' + moneda(f.presupuesto) + ' presupuestado' : '')">
+                        <div class="fila-texto">
+                          <span>{{ f.etiqueta }}</span>
+                          <strong>{{ moneda(f.monto) }}</strong>
+                        </div>
+                        <div class="pista">
+                          <div class="barra" [style.width.%]="ancho(f, b.maximo)"></div>
+                          @if (f.presupuesto) {
+                            <div class="meta" [style.left.%]="(f.presupuesto / b.maximo) * 100"></div>
+                          }
+                        </div>
+                        @if (f.presupuesto) {
+                          <div class="pequeno texto-2">
+                            Presupuesto {{ moneda(f.presupuesto) }} ·
+                            <span [class.rojo-texto]="b.tipo === 'egreso' && f.monto > f.presupuesto">{{ porcentaje(f) }}% ejecutado</span>
+                          </div>
+                        }
+                      </li>
+                    }
+                  </ul>
+                  <div class="fila-texto total"><span>Total</span><strong>{{ moneda(b.total) }}</strong></div>
+                }
+              </section>
+            }
+          </div>
+
+          <section class="tarjeta mt">
+            <div class="tarjeta-titulo"><span class="icono">savings</span> Detalle de ofrendas, diezmos e ingresos{{ metodo() ? ' · ' + nombreMetodo(metodo()) : '' }}</div>
+            @if (!ingresos().length) {
+              <p class="texto-2">Sin ingresos en el periodo{{ metodo() ? ' con ese método' : '' }}.</p>
+            } @else {
+              <div class="tabla-contenedor detalle-ingresos" style="box-shadow: none">
+                <table class="tabla">
+                  <thead>
+                    <tr><th>Fecha</th><th>Tipo</th><th>Origen</th><th>Método</th><th class="num">Monto</th><th>Contó</th><th>Testigo</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (r of ingresos(); track r.id) {
+                      <tr>
+                        <td data-label="Fecha">{{ fechaCorta(r['fecha']) }}</td>
+                        <td data-label="Tipo" class="principal">{{ tipoDe(r) }}</td>
+                        <td data-label="Origen">{{ origenDe(r) }}</td>
+                        <td data-label="Método"><span class="insignia gris">{{ nombreMetodo(metodoDe(r)) }}</span></td>
+                        <td data-label="Monto" class="num">{{ moneda(r['monto']) }}</td>
+                        <td data-label="Contó">{{ r['contador'] || '—' }}</td>
+                        <td data-label="Testigo">{{ r['testigo'] || '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <div class="fila-texto total"><span>Total ({{ ingresos().length }})</span><strong>{{ moneda(t().ingresos) }}</strong></div>
+            }
+          </section>
+
+          <section class="tarjeta mt">
+            <div class="tarjeta-titulo"><span class="icono">list_alt</span> Detalle de pagos y gastos{{ metodo() ? ' · ' + nombreMetodo(metodo()) : '' }}</div>
+            @if (!pagos().length) {
+              <p class="texto-2">Sin pagos en el periodo{{ metodo() ? ' con ese método' : '' }}.</p>
+            } @else {
+              <div class="tabla-contenedor" style="box-shadow: none">
+                <table class="tabla">
+                  <thead>
+                    <tr><th>Fecha</th><th>Concepto</th><th>Pagado a</th><th>Método</th><th class="num">Monto</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (p of pagos(); track p.id) {
+                      <tr>
+                        <td data-label="Fecha">{{ fechaCorta(p['fecha']) }}</td>
+                        <td data-label="Concepto" class="principal">{{ p['concepto'] }}</td>
+                        <td data-label="Pagado a">{{ p['beneficiario'] || '—' }}</td>
+                        <td data-label="Método"><span class="insignia gris">{{ nombreMetodo(metodoDe(p)) }}</span></td>
+                        <td data-label="Monto" class="num">{{ moneda(p['monto']) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <div class="fila-texto total"><span>Total ({{ pagos().length }})</span><strong>{{ moneda(t().egresos) }}</strong></div>
+            }
+          </section>
+          @if (hayPresupuesto()) {
+            <p class="texto-2 pequeno mt">La línea vertical en cada barra marca el monto presupuestado para los meses del periodo.</p>
           }
-        </section>
-        @if (hayPresupuesto()) {
-          <p class="texto-2 pequeno mt">La línea vertical en cada barra marca el monto presupuestado para el periodo.</p>
         }
+      </div>
+
+      <!-- ═════ Reporte imprimible: solo lo esencial ═════ -->
+      @if (!cargando()) {
+        <article class="reporte solo-impresion">
+          <header class="rep-cabecera">
+            @if (config.logo()) {
+              <img [src]="config.logo()" alt="" />
+            }
+            <div>
+              <div class="rep-iglesia">{{ config.nombre() }}</div>
+              <h1>Reporte financiero</h1>
+              <div>Periodo: <strong>{{ periodoTexto() }}</strong>{{ metodo() ? ' · Solo pagos con ' + nombreMetodo(metodo()) : '' }}</div>
+              <div class="rep-gris">Generado el {{ fechaLarga(hoy()) }}{{ auth.usuario()?.nombre ? ' por ' + auth.usuario()?.nombre : '' }}</div>
+            </div>
+          </header>
+
+          <h2>1. Resumen</h2>
+          <table class="rep-tabla rep-resumen">
+            <tbody>
+              <tr><td>Ofrendas, diezmos y donaciones ({{ ingresos().length }})</td><td class="num">{{ moneda(t().ingresos) }}</td></tr>
+              <tr><td>Ventas ({{ ventas().length }})</td><td class="num">{{ moneda(t().ventas) }}</td></tr>
+              <tr class="rep-sub"><td>Total de entradas</td><td class="num">{{ moneda(t().ingresos + t().ventas) }}</td></tr>
+              <tr><td>Pagos y gastos ({{ pagos().length }})</td><td class="num">{{ moneda(t().egresos) }}</td></tr>
+              <tr class="rep-total"><td>Balance del periodo</td><td class="num">{{ moneda(t().balance) }}</td></tr>
+            </tbody>
+          </table>
+
+          @if (!metodo()) {
+            <h2>2. Por método de pago</h2>
+            <table class="rep-tabla">
+              <thead>
+                <tr><th>Método</th><th class="num">Ofrendas / diezmos</th><th class="num">Ventas</th><th class="num">Pagos y gastos</th><th class="num">Balance</th></tr>
+              </thead>
+              <tbody>
+                @for (f of porMetodo(); track f.clave) {
+                  <tr [class.rep-total]="f.clave === 'total'">
+                    <td>{{ f.etiqueta }}</td>
+                    <td class="num">{{ moneda(f.ingresos) }}</td>
+                    <td class="num">{{ moneda(f.ventas) }}</td>
+                    <td class="num">{{ moneda(f.egresos) }}</td>
+                    <td class="num">{{ moneda(f.balance) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+
+          <h2>{{ metodo() ? '2' : '3' }}. Ofrendas, diezmos e ingresos — conteo</h2>
+          @if (!ingresos().length) {
+            <p class="rep-gris">Sin ingresos en el periodo.</p>
+          } @else {
+            <table class="rep-tabla">
+              <thead>
+                <tr><th>Fecha</th><th>N.º</th><th>Tipo</th><th>Origen</th><th>Método</th><th>Contó</th><th>Testigo</th><th class="num">Monto</th></tr>
+              </thead>
+              <tbody>
+                @for (r of ingresos(); track r.id) {
+                  <tr>
+                    <td>{{ fechaCorta(r['fecha']) }}</td>
+                    <td>{{ r['numeroRecibo'] ?? '—' }}</td>
+                    <td>{{ tipoDe(r) }}</td>
+                    <td>{{ origenDe(r) }}</td>
+                    <td>{{ nombreMetodo(metodoDe(r)) }}</td>
+                    <td>{{ r['contador'] || '—' }}</td>
+                    <td>{{ r['testigo'] || '—' }}</td>
+                    <td class="num">{{ moneda(r['monto']) }}</td>
+                  </tr>
+                }
+                <tr class="rep-total"><td colspan="7">Total</td><td class="num">{{ moneda(t().ingresos) }}</td></tr>
+              </tbody>
+            </table>
+            @if (porTipo().length > 1) {
+              <p class="rep-gris">
+                Por tipo:
+                @for (f of porTipo(); track f.clave; let ultimo = $last) {
+                  {{ f.etiqueta }} {{ moneda(f.monto) }}{{ ultimo ? '' : ' · ' }}
+                }
+              </p>
+            }
+          }
+
+          <h2>{{ metodo() ? '3' : '4' }}. Pagos y gastos</h2>
+          @if (!pagos().length) {
+            <p class="rep-gris">Sin pagos en el periodo.</p>
+          } @else {
+            <table class="rep-tabla">
+              <thead>
+                <tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Pagado a</th><th>Método</th><th class="num">Monto</th></tr>
+              </thead>
+              <tbody>
+                @for (p of pagos(); track p.id) {
+                  <tr>
+                    <td>{{ fechaCorta(p['fecha']) }}</td>
+                    <td>{{ p['concepto'] }}</td>
+                    <td>{{ categoria(p['categoria']) }}</td>
+                    <td>{{ p['beneficiario'] || '—' }}</td>
+                    <td>{{ nombreMetodo(metodoDe(p)) }}</td>
+                    <td class="num">{{ moneda(p['monto']) }}</td>
+                  </tr>
+                }
+                <tr class="rep-total"><td colspan="5">Total</td><td class="num">{{ moneda(t().egresos) }}</td></tr>
+              </tbody>
+            </table>
+          }
+
+          <h2>{{ metodo() ? '4' : '5' }}. Ventas</h2>
+          @if (!ventas().length) {
+            <p class="rep-gris">Sin ventas en el periodo.</p>
+          } @else {
+            <table class="rep-tabla rep-resumen">
+              <tbody>
+                @for (f of ventasPorMetodo(); track f.clave) {
+                  <tr><td>{{ f.etiqueta }}</td><td class="num">{{ moneda(f.monto) }}</td></tr>
+                }
+                <tr class="rep-total"><td>Total ({{ ventas().length }} ventas)</td><td class="num">{{ moneda(t().ventas) }}</td></tr>
+              </tbody>
+            </table>
+          }
+
+          @if (porMes().length > 1) {
+            <h2>{{ metodo() ? '5' : '6' }}. Balance mes a mes</h2>
+            <table class="rep-tabla">
+              <thead>
+                <tr><th>Mes</th><th class="num">Entradas</th><th class="num">Salidas</th><th class="num">Balance</th></tr>
+              </thead>
+              <tbody>
+                @for (f of porMes(); track f.mes) {
+                  <tr>
+                    <td>{{ f.mes }}</td>
+                    <td class="num">{{ moneda(f.entradas) }}</td>
+                    <td class="num">{{ moneda(f.salidas) }}</td>
+                    <td class="num">{{ moneda(f.balance) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+
+          <footer class="rep-firmas">
+            <div>Tesorero(a)</div>
+            <div>Revisado por</div>
+          </footer>
+        </article>
       }
     </div>
   `,
   styles: `
+    .fecha-filtro {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--texto-2);
+      input {
+        width: auto;
+      }
+    }
     .barras {
       list-style: none;
       margin: 0;
@@ -245,11 +458,97 @@ const etiquetaDe = (lista: Opcion[]) => (v: string) => lista.find((o) => o.valor
         font-weight: 700;
       }
     }
-    @media print {
-      .barra,
-      .meta {
+
+    /* ───── Reporte impreso: documento sobrio en blanco y negro ───── */
+    .reporte {
+      color: #000;
+      font-size: 11px;
+      line-height: 1.35;
+      h1 {
+        font-size: 20px;
+        margin: 2px 0 4px;
+        font-family: var(--fuente-titulo);
+      }
+      h2 {
+        font-size: 13px;
+        margin: 16px 0 6px;
+        padding-bottom: 3px;
+        border-bottom: 1.5px solid #000;
+        font-family: var(--fuente-titulo);
+        break-after: avoid;
+      }
+      p {
+        margin: 6px 0 0;
+      }
+    }
+    .rep-cabecera {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid #000;
+      img {
+        width: 56px;
+        height: 56px;
+        object-fit: contain;
+      }
+    }
+    .rep-iglesia {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .rep-gris {
+      color: #444;
+    }
+    .rep-tabla {
+      width: 100%;
+      border-collapse: collapse;
+      th,
+      td {
+        border: 1px solid #999;
+        padding: 3px 6px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: #eee;
+        font-weight: 700;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
+      }
+      .num {
+        text-align: right;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      tr {
+        break-inside: avoid;
+      }
+      .rep-sub td {
+        font-weight: 600;
+      }
+      .rep-total td {
+        font-weight: 700;
+        background: #f2f2f2;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+    .rep-resumen {
+      max-width: 420px;
+    }
+    .rep-firmas {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 48px;
+      margin-top: 56px;
+      break-inside: avoid;
+      div {
+        border-top: 1px solid #000;
+        padding-top: 4px;
+        text-align: center;
       }
     }
   `,
@@ -258,16 +557,24 @@ export class Reportes {
   private api = inject(ApiService);
   private notif = inject(NotificacionesService);
 
+  readonly auth = inject(AuthService);
   readonly config = inject(ConfigService);
   readonly moneda = moneda;
   readonly fechaCorta = fechaCorta;
+  readonly fechaLarga = fechaLarga;
+  readonly hoy = hoy;
   readonly metodoDe = metodoDe;
   readonly metodos = METODO_PAGO;
-  readonly meses = MESES;
-  readonly anios = Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i);
+  readonly atajos: { clave: Atajo; etiqueta: string }[] = [
+    { clave: 'mes', etiqueta: 'Este mes' },
+    { clave: 'mesAnterior', etiqueta: 'Mes anterior' },
+    { clave: 'anio', etiqueta: 'Este año' },
+    { clave: 'anioAnterior', etiqueta: 'Año anterior' },
+  ];
 
-  readonly anio = signal(new Date().getFullYear());
-  readonly mes = signal(new Date().getMonth() + 1);
+  /** Rango elegido en el calendario (por defecto, el mes actual). */
+  readonly desde = signal(primerDiaMes());
+  readonly hasta = signal(ultimoDiaMes());
   /** Método de pago elegido ('' = total, todos los métodos). */
   readonly metodo = signal('');
   readonly cargando = signal(true);
@@ -275,7 +582,7 @@ export class Reportes {
   private readonly origenes = signal<Registro[]>([]);
   /** Tipos de ingreso personalizados (pestaña "Tipos"). */
   private readonly tipos = signal<Registro[]>([]);
-  private readonly datosAnio = signal({
+  private readonly datos = signal({
     ingresos: [] as Registro[],
     egresos: [] as Registro[],
     ventas: [] as Registro[],
@@ -283,29 +590,37 @@ export class Reportes {
     celulas: [] as Registro[],
   });
 
-  /** Datos del año con el método de pago elegido. */
-  private readonly delMetodo = computed(() => {
-    const d = this.datosAnio();
+  readonly atajoActivo = computed(() => this.atajos.find((a) => {
+    const r = rangoDe(a.clave);
+    return r.desde === this.desde() && r.hasta === this.hasta();
+  })?.clave ?? null);
+
+  /** Meses (año y mes) que toca el rango. */
+  private readonly mesesDelRango = computed(() => {
+    const d = deISO(this.desde());
+    const h = deISO(this.hasta());
+    const lista: { anio: number; mes: number }[] = [];
+    for (let f = new Date(d.getFullYear(), d.getMonth(), 1); f <= h && lista.length < 120; f = new Date(f.getFullYear(), f.getMonth() + 1, 1)) {
+      lista.push({ anio: f.getFullYear(), mes: f.getMonth() + 1 });
+    }
+    return lista;
+  });
+
+  /** Datos del periodo con el método de pago elegido. */
+  private readonly periodo = computed(() => {
+    const d = this.datos();
     const m = this.metodo();
     const filtrar = (l: Registro[]) => (m ? l.filter((r) => metodoDe(r) === m) : l);
     return { ingresos: filtrar(d.ingresos), egresos: filtrar(d.egresos), ventas: filtrar(d.ventas) };
   });
 
-  private readonly periodoCompleto = computed(() => this.enPeriodo(this.datosAnio()));
-  private readonly periodo = computed(() => this.enPeriodo(this.delMetodo()));
-
-  /** Filtra los datos del año al mes elegido (0 = año completo). */
-  private enPeriodo(d: { ingresos: Registro[]; egresos: Registro[]; ventas: Registro[] }) {
-    const m = this.mes();
-    const delMes = (l: Registro[]) => (m === 0 ? l : l.filter((r) => Number(String(r['fecha']).slice(5, 7)) === m));
-    return { ingresos: delMes(d.ingresos), egresos: delMes(d.egresos), ventas: delMes(d.ventas) };
-  }
-
-  readonly pagos = computed(() => this.periodo().egresos);
+  readonly ingresos = computed(() => [...this.periodo().ingresos].sort(porFecha));
+  readonly pagos = computed(() => [...this.periodo().egresos].sort(porFecha));
+  readonly ventas = computed(() => this.periodo().ventas);
 
   /** Monto y número de registros por método, más el total del periodo (no depende del método elegido). */
   readonly porMetodo = computed(() => {
-    const p = this.periodoCompleto();
+    const p = this.datos();
     const fila = (clave: string, etiqueta: string, es: (r: Registro) => boolean) => {
       const [i, v, e] = [p.ingresos.filter(es), p.ventas.filter(es), p.egresos.filter(es)];
       const [ingresos, ventas, egresos] = [sumar(i, 'monto'), sumar(v, 'total'), sumar(e, 'monto')];
@@ -320,7 +635,15 @@ export class Reportes {
     ];
   });
 
-  readonly periodoTexto = computed(() => (this.mes() === 0 ? `Año ${this.anio()}` : `${MESES[this.mes() - 1]} ${this.anio()}`));
+  /** "Diciembre 2026", "Año 2026" o "Del 05/12/2026 al 20/12/2026". */
+  readonly periodoTexto = computed(() => {
+    const [d, h] = [this.desde(), this.hasta()];
+    const fd = deISO(d);
+    if (d === h) return fechaCorta(d);
+    if (d === primerDiaMes(fd) && h === ultimoDiaMes(fd)) return `${MESES[fd.getMonth()]} ${fd.getFullYear()}`;
+    if (d === `${fd.getFullYear()}-01-01` && h === `${fd.getFullYear()}-12-31`) return `Año ${fd.getFullYear()}`;
+    return `Del ${fechaCorta(d)} al ${fechaCorta(h)}`;
+  });
 
   readonly t = computed(() => {
     const p = this.periodo();
@@ -330,45 +653,48 @@ export class Reportes {
     return { ingresos, ventas, egresos, balance: ingresos + ventas - egresos };
   });
 
-  /** Monto presupuestado por categoría para el periodo (anual prorrateado si se ve un mes). */
+  /** Monto presupuestado por categoría para los meses del periodo (el anual se reparte entre 12). */
   private readonly presupuestoPorCategoria = computed(() => {
-    const m = this.mes();
     const r = new Map<string, number>();
     // El presupuesto es por el total: no se compara con lo movido por un solo método.
     if (this.metodo()) return r;
-    for (const p of this.datosAnio().presupuestos) {
+    const meses = this.mesesDelRango();
+    for (const p of this.datos().presupuestos) {
+      const anio = Number(p['anio']);
       const pm = Number(p['mes']) || 0;
+      const planificado = Number(p['montoPlanificado']) || 0;
       let monto = 0;
-      if (m === 0) monto = Number(p['montoPlanificado']);
-      else if (pm === m) monto = Number(p['montoPlanificado']);
-      else if (pm === 0) monto = Number(p['montoPlanificado']) / 12;
+      for (const m of meses) {
+        if (m.anio !== anio) continue;
+        if (pm === m.mes) monto += planificado;
+        else if (pm === 0) monto += planificado / 12;
+      }
       if (monto) r.set(p['categoria'], (r.get(p['categoria']) ?? 0) + monto);
     }
     return r;
   });
   readonly hayPresupuesto = computed(() => this.presupuestoPorCategoria().size > 0);
 
+  readonly porTipo = computed(() =>
+    agrupar(
+      this.periodo().ingresos.map((r) => ({ ...r, tipoClave: r['tipo'] === 'otro' ? `otro:${r['tipoDetalle'] || 'Otro'}` : r['tipo'] })),
+      'tipoClave',
+      'monto',
+      (v) => (v.startsWith('otro:') ? v.slice(5) : textoTipo({ id: '', tipo: v }, this.tipos())),
+    ),
+  );
+
+  readonly ventasPorMetodo = computed(() => agrupar(this.ventas(), 'metodoPago', 'total', (v) => this.nombreMetodo(v)));
+
   readonly bloques = computed(() => {
     const p = this.periodo();
     const pres = this.presupuestoPorCategoria();
-    const celulas = this.datosAnio().celulas;
+    const celulas = this.datos().celulas;
     const conPresupuesto = (filas: Fila[]) => filas.map((f) => ({ ...f, presupuesto: pres.get(f.clave) }));
     const ingresosCelula = p.ingresos.filter((r) => r['origen'] === 'celula');
     const definiciones = [
-      {
-        titulo: 'Ingresos por tipo',
-        icono: 'savings',
-        tipo: 'ingreso',
-        // Los tipos escritos a mano ("Otro") se agrupan por lo escrito; el resto por su clave (para comparar con el presupuesto).
-        filas: conPresupuesto(
-          agrupar(
-            p.ingresos.map((r) => ({ ...r, tipoClave: r['tipo'] === 'otro' ? `otro:${r['tipoDetalle'] || 'Otro'}` : r['tipo'] })),
-            'tipoClave',
-            'monto',
-            (v) => (v.startsWith('otro:') ? v.slice(5) : textoTipo({ id: '', tipo: v }, this.tipos())),
-          ),
-        ),
-      },
+      // Los tipos escritos a mano ("Otro") se agrupan por lo escrito; el resto por su clave (para comparar con el presupuesto).
+      { titulo: 'Ingresos por tipo', icono: 'savings', tipo: 'ingreso', filas: conPresupuesto(this.porTipo()) },
       {
         titulo: 'Ingresos por origen',
         icono: 'call_split',
@@ -402,13 +728,15 @@ export class Reportes {
     }));
   });
 
+  /** Balance de cada mes del rango (se muestra si el rango abarca más de un mes). */
   readonly porMes = computed(() => {
-    const d = this.delMetodo();
-    return MESES.map((mes, i) => {
-      const enMes = (l: Registro[]) => l.filter((r) => Number(String(r['fecha']).slice(5, 7)) === i + 1);
+    const d = this.periodo();
+    return this.mesesDelRango().map(({ anio, mes }) => {
+      const clave = `${anio}-${String(mes).padStart(2, '0')}`;
+      const enMes = (l: Registro[]) => l.filter((r) => String(r['fecha']).slice(0, 7) === clave);
       const entradas = sumar(enMes(d.ingresos), 'monto') + sumar(enMes(d.ventas), 'total');
       const salidas = sumar(enMes(d.egresos), 'monto');
-      return { mes, entradas, salidas, balance: entradas - salidas };
+      return { mes: `${MESES[mes - 1]} ${anio}`, entradas, salidas, balance: entradas - salidas };
     });
   });
 
@@ -416,10 +744,29 @@ export class Reportes {
     this.cargar();
   }
 
+  usarAtajo(a: Atajo) {
+    const r = rangoDe(a);
+    this.desde.set(r.desde);
+    this.hasta.set(r.hasta);
+    this.cargar();
+  }
+
+  cambiarFecha(cual: 'desde' | 'hasta', valor: string) {
+    if (!valor) return; // fecha borrada a medias en el calendario
+    (cual === 'desde' ? this.desde : this.hasta).set(valor);
+    // Si quedan al revés, se intercambian.
+    if (this.desde() > this.hasta()) {
+      const [d, h] = [this.hasta(), this.desde()];
+      this.desde.set(d);
+      this.hasta.set(h);
+    }
+    this.cargar();
+  }
+
   async cargar() {
     this.cargando.set(true);
-    const a = this.anio();
-    const rango = { desde: aISO(new Date(a, 0, 1)), hasta: aISO(new Date(a, 11, 31)) };
+    const rango = { desde: this.desde(), hasta: this.hasta() };
+    const anios = new Set(this.mesesDelRango().map((m) => m.anio));
     try {
       const [ingresos, egresos, ventas, presupuestos, celulas] = await Promise.all([
         this.api.listar('ingresos', rango),
@@ -430,7 +777,7 @@ export class Reportes {
       ]);
       this.origenes.set(await this.api.listar('origenes-ingreso', {}, true).catch(() => []));
       this.tipos.set(await this.api.listar('tipos-ingreso', {}, true).catch(() => []));
-      this.datosAnio.set({ ingresos, egresos, ventas, presupuestos: presupuestos.filter((p) => Number(p['anio']) === a), celulas });
+      this.datos.set({ ingresos, egresos, ventas, presupuestos: presupuestos.filter((p) => anios.has(Number(p['anio']))), celulas });
     } catch (e) {
       this.notif.error(mensajeError(e));
     } finally {
@@ -442,6 +789,21 @@ export class Reportes {
     return METODO_PAGO.find((o) => o.valor === m)?.etiqueta ?? 'Sin especificar';
   }
 
+  tipoDe(r: Registro) {
+    return textoTipo(r, this.tipos());
+  }
+
+  /** Origen visible; si es una iglesia en el hogar, con su nombre. */
+  origenDe(r: Registro) {
+    const o = textoOrigen(r, this.origenes());
+    const celula = r['origen'] === 'celula' ? this.datos().celulas.find((c) => c.id === r['celulaId'])?.['nombre'] : '';
+    return celula ? `${o} · ${celula}` : o;
+  }
+
+  categoria(v: string) {
+    return etiquetaDe(CATEGORIA_EGRESO)(v);
+  }
+
   ancho(f: Fila, maximo: number) {
     return (f.monto / maximo) * 100;
   }
@@ -450,8 +812,12 @@ export class Reportes {
     return f.presupuesto ? Math.round((f.monto / f.presupuesto) * 100) : 0;
   }
 
+  /** Imprime el reporte (no la pantalla). El título sugiere el nombre del PDF. */
   imprimir() {
+    const titulo = document.title;
+    document.title = `Reporte financiero - ${this.periodoTexto()}`;
     window.print();
+    document.title = titulo;
   }
 
   exportar() {
@@ -471,8 +837,12 @@ export class Reportes {
       filas.push([], [b.titulo, 'Monto', 'Presupuesto']);
       for (const f of b.filas) filas.push([f.etiqueta, f.monto, f.presupuesto ?? '']);
     }
+    filas.push([], ['Detalle de ofrendas, diezmos e ingresos'], ['Fecha', 'N.º recibo', 'Tipo', 'Origen', 'Método', 'Contó', 'Testigo', 'Monto']);
+    for (const r of this.ingresos()) {
+      filas.push([r['fecha'], r['numeroRecibo'] ?? '', this.tipoDe(r), this.origenDe(r), this.nombreMetodo(metodoDe(r)), r['contador'] ?? '', r['testigo'] ?? '', r['monto']]);
+    }
     filas.push([], ['Detalle de pagos y gastos'], ['Fecha', 'Concepto', 'Pagado a', 'Método', 'Monto']);
     for (const p of this.pagos()) filas.push([p['fecha'], p['concepto'], p['beneficiario'] ?? '', this.nombreMetodo(metodoDe(p)), p['monto']]);
-    descargarCSV(`reporte_${this.periodoTexto().replace(/\s+/g, '_')}.csv`, filas);
+    descargarCSV(`reporte_${this.periodoTexto().replace(/[\s/]+/g, '_')}.csv`, filas);
   }
 }

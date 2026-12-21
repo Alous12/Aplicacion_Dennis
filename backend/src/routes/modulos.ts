@@ -430,6 +430,8 @@ modulos.use(
       donante: texto(120),
       metodo: opcion(['efectivo', 'transferencia', 'qr'], 'efectivo'),
       monto,
+      contador: texto(120), // quién contó el dinero
+      testigo: texto(120), // quién lo acompañó en el conteo
       descripcion: texto(500),
     }),
     preparar: async (datos, req, esNuevo) => {

@@ -160,8 +160,16 @@ const normalizar = (s: string) =>
             </tbody>
             @if (c.totalizar) {
               <tfoot>
+                @let antes = columnaTotal();
+                @let despues = columnas().length - antes - 1;
                 <tr>
-                  <td [attr.colspan]="columnas().length" [attr.data-label]="'Total (' + filtrados().length + ' registros)'" class="num">{{ total() }}</td>
+                  @if (antes > 0) {
+                    <td [attr.colspan]="antes" class="vacio texto-2">Total ({{ filtrados().length }} registros)</td>
+                  }
+                  <td [attr.data-label]="'Total (' + filtrados().length + ' registros)'" class="num">{{ total() }}</td>
+                  @if (despues > 0) {
+                    <td [attr.colspan]="despues" class="vacio"></td>
+                  }
                   <td class="vacio"></td>
                 </tr>
               </tfoot>
@@ -224,6 +232,9 @@ export class CrudPagina {
     }
     return lista;
   });
+
+  /** Cuántas columnas hay antes de la que se suma: el total queda debajo de su columna. */
+  readonly columnaTotal = computed(() => Math.max(0, this.columnas().findIndex((c) => c.clave === this.config().totalizar)));
 
   readonly total = computed(() => {
     const campo = this.config().totalizar;

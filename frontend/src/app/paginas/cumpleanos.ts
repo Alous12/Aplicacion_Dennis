@@ -7,7 +7,9 @@ import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { deISO, MESES, nombreCompleto, proximoCumpleanos } from '../core/utilidades';
 
-/** Cumpleaños de los integrantes por mes (dato que faltaba en el diagrama). */
+const normalizar = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+
+/** Cumpleaños de los integrantes: todos a la vez (por defecto) o los de un mes. */
 @Component({
   selector: 'app-cumpleanos',
   imports: [FormsModule, RouterLink],
@@ -25,27 +27,41 @@ import { deISO, MESES, nombreCompleto, proximoCumpleanos } from '../core/utilida
       </div>
 
       <div class="chips no-imprimir">
+        <button type="button" class="chip" [class.activo]="mes() === -1" [attr.aria-pressed]="mes() === -1" (click)="mes.set(-1)">
+          Todos<span class="num">{{ conFecha().length || '' }}</span>
+        </button>
         @for (m of meses; track $index) {
-          <button type="button" class="chip" [class.activo]="mes() === $index" (click)="mes.set($index)">
+          <button type="button" class="chip" [class.activo]="mes() === $index" [attr.aria-pressed]="mes() === $index" (click)="mes.set($index)">
             {{ m }}<span class="num">{{ conteoPorMes()[$index] || '' }}</span>
           </button>
         }
       </div>
 
-      <h2 class="solo-impresion mb">Cumpleaños de {{ meses[mes()] }}</h2>
+      <div class="barra-filtros no-imprimir">
+        <div class="buscador campo">
+          <span class="icono">search</span>
+          <input type="search" placeholder="Buscar por nombre…" aria-label="Buscar" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
+        </div>
+      </div>
+
+      <h2 class="solo-impresion mb">{{ mes() === -1 ? 'Cumpleaños de todo el año' : 'Cumpleaños de ' + meses[mes()] }}</h2>
 
       @if (cargando()) {
         <div class="cargando"></div>
       } @else if (!delMes().length) {
-        <div class="tarjeta vacio-estado"><span class="icono">cake</span>No hay cumpleaños en {{ meses[mes()] }}.</div>
+        <div class="tarjeta vacio-estado">
+          <span class="icono">cake</span>
+          {{ busqueda() ? 'Nadie coincide con la búsqueda.' : mes() === -1 ? 'Aún no hay fechas de nacimiento registradas.' : 'No hay cumpleaños en ' + meses[mes()] + '.' }}
+        </div>
       } @else {
         <div class="tabla-contenedor">
           <table class="tabla">
             <thead>
               <tr>
-                <th>Día</th>
+                <th>Fecha</th>
                 <th>Nombre</th>
                 <th>Cumple</th>
+                <th>Falta</th>
                 <th>Teléfono</th>
                 <th class="no-imprimir"></th>
               </tr>
@@ -53,9 +69,14 @@ import { deISO, MESES, nombreCompleto, proximoCumpleanos } from '../core/utilida
             <tbody>
               @for (c of delMes(); track c.p.id) {
                 <tr>
-                  <td data-label="Día"><span class="insignia" [class]="c.esHoy ? 'verde' : 'azul'">{{ c.dia }} {{ c.esHoy ? '· ¡Hoy!' : '' }}</span></td>
+                  <td data-label="Fecha" class="fecha">{{ c.dia }} de {{ meses[c.mes].toLowerCase() }}</td>
                   <td data-label="Nombre" class="principal">{{ nombre(c.p) }}</td>
                   <td data-label="Cumple">{{ c.edad }} años</td>
+                  <td data-label="Falta">
+                    <span class="insignia" [class]="c.dias === 0 ? 'morado' : c.dias <= 7 ? 'ambar' : 'gris'">
+                      {{ c.dias === 0 ? '¡Hoy!' : c.dias === 1 ? 'Mañana' : c.dias + ' días' }}
+                    </span>
+                  </td>
                   <td data-label="Teléfono">{{ c.p['telefono'] }}</td>
                   <td class="acciones-celda no-imprimir">
                     @if (c.p['telefono']) {
@@ -77,13 +98,21 @@ import { deISO, MESES, nombreCompleto, proximoCumpleanos } from '../core/utilida
       }
     </div>
   `,
+  styles: `
+    .fecha {
+      font-weight: 600;
+      white-space: nowrap;
+    }
+  `,
 })
 export class Cumpleanos {
   private api = inject(ApiService);
   private notif = inject(NotificacionesService);
 
   readonly meses = MESES;
-  readonly mes = signal(new Date().getMonth());
+  /** Mes elegido (0-11) o -1 = todos los cumpleaños. */
+  readonly mes = signal(-1);
+  readonly busqueda = signal('');
   readonly personas = signal<Registro[]>([]);
   readonly cargando = signal(true);
   readonly nombre = nombreCompleto;
@@ -97,6 +126,7 @@ export class Cumpleanos {
   });
   readonly delMes = computed(() => {
     const h = new Date();
+    const q = normalizar(this.busqueda().trim());
     return this.conFecha()
       .map((p) => {
         const n = deISO(p['fechaNacimiento']);
@@ -105,12 +135,14 @@ export class Cumpleanos {
           p,
           mes: n.getMonth(),
           dia: n.getDate(),
-          edad: h.getFullYear() - n.getFullYear() + (this.mes() < h.getMonth() ? 1 : 0),
-          esHoy: prox.dias === 0,
+          // Si su cumpleaños de este año ya pasó (mes anterior), se muestra la edad que cumplirá el próximo.
+          edad: h.getFullYear() - n.getFullYear() + (n.getMonth() < h.getMonth() ? 1 : 0),
+          dias: prox.dias,
         };
       })
-      .filter((c) => c.mes === this.mes())
-      .sort((a, b) => a.dia - b.dia);
+      .filter((c) => this.mes() === -1 || c.mes === this.mes())
+      .filter((c) => !q || normalizar(nombreCompleto(c.p)).includes(q))
+      .sort((a, b) => a.mes - b.mes || a.dia - b.dia);
   });
 
   constructor() {
