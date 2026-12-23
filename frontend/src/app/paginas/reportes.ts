@@ -7,7 +7,7 @@ import { ApiService } from '../core/api.service';
 import type { Opcion, Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { deISO, descargarCSV, fechaCorta, fechaLarga, hoy, MESES, moneda, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
-import { CATEGORIA_EGRESO, METODO_PAGO, textoOrigen, textoTipo } from '../modulos.config';
+import { CATEGORIA_EGRESO, METODO_PAGO, ORIGEN_INGRESO, textoOrigen, textoTipo } from '../modulos.config';
 
 interface Fila {
   clave: string;
@@ -65,10 +65,6 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
           <div>
             <h1><span class="icono">bar_chart</span>Reportes financieros</h1>
             <p>{{ config.nombre() }} · {{ periodoTexto() }}{{ metodo() ? ' · Solo ' + nombreMetodo(metodo()) : '' }}</p>
-          </div>
-          <div class="acciones">
-            <button class="btn" type="button" (click)="imprimir()" [disabled]="cargando()"><span class="icono">print</span> Imprimir reporte</button>
-            <button class="btn" type="button" (click)="exportar()"><span class="icono">download</span> CSV</button>
           </div>
         </div>
 
@@ -191,10 +187,24 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
             }
           </div>
 
-          <section class="tarjeta mt">
-            <div class="tarjeta-titulo"><span class="icono">savings</span> Detalle de ofrendas, diezmos e ingresos{{ metodo() ? ' · ' + nombreMetodo(metodo()) : '' }}</div>
-            @if (!ingresos().length) {
-              <p class="texto-2">Sin ingresos en el periodo{{ metodo() ? ' con ese método' : '' }}.</p>
+          <section class="tarjeta mt seccion-detalle">
+            <div class="detalle-cabecera">
+              <div class="tarjeta-titulo">
+                <span class="icono">savings</span> Detalle de ofrendas, diezmos e ingresos{{ origen() ? ' · ' + nombreOrigen(origen()) : '' }}{{ metodo() ? ' · ' + nombreMetodo(metodo()) : '' }}
+              </div>
+              <div class="acciones">
+                <select class="control" aria-label="Origen" [ngModel]="origen()" (ngModelChange)="origen.set($event)">
+                  <option value="">Todos los orígenes</option>
+                  @for (o of opcionesOrigen(); track o.valor) {
+                    <option [value]="o.valor">{{ o.etiqueta }}</option>
+                  }
+                </select>
+                <button class="btn" type="button" (click)="imprimir()"><span class="icono">print</span> Imprimir</button>
+                <button class="btn" type="button" (click)="exportar()"><span class="icono">download</span> CSV</button>
+              </div>
+            </div>
+            @if (!ingresosDetalle().length) {
+              <p class="texto-2">Sin ingresos en el periodo{{ origen() ? ' con ese origen' : '' }}{{ metodo() ? ' con ese método' : '' }}.</p>
             } @else {
               <div class="tabla-contenedor detalle-ingresos" style="box-shadow: none">
                 <table class="tabla">
@@ -202,7 +212,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
                     <tr><th>Fecha</th><th>Tipo</th><th>Origen</th><th>Método</th><th class="num">Monto</th><th>Contó</th><th>Testigo</th></tr>
                   </thead>
                   <tbody>
-                    @for (r of ingresos(); track r.id) {
+                    @for (r of ingresosDetalle(); track r.id) {
                       <tr>
                         <td data-label="Fecha">{{ fechaCorta(r['fecha']) }}</td>
                         <td data-label="Tipo" class="principal">{{ tipoDe(r) }}</td>
@@ -216,7 +226,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
                   </tbody>
                 </table>
               </div>
-              <div class="fila-texto total"><span>Total ({{ ingresos().length }})</span><strong>{{ moneda(t().ingresos) }}</strong></div>
+              <div class="fila-texto total"><span>Total ({{ ingresosDetalle().length }})</span><strong>{{ moneda(totalDetalle()) }}</strong></div>
             }
           </section>
 
@@ -261,13 +271,64 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
             }
             <div>
               <div class="rep-iglesia">{{ config.nombre() }}</div>
-              <h1>Reporte financiero</h1>
+              <h1>{{ origen() ? 'Reporte de ofrendas, diezmos e ingresos' : 'Reporte financiero' }}</h1>
               <div>Periodo: <strong>{{ periodoTexto() }}</strong>{{ metodo() ? ' · Solo pagos con ' + nombreMetodo(metodo()) : '' }}</div>
+              @if (origen()) {
+                <div>Origen: <strong>{{ nombreOrigen(origen()) }}</strong></div>
+              }
               <div class="rep-gris">Generado el {{ fechaLarga(hoy()) }}{{ auth.usuario()?.nombre ? ' por ' + auth.usuario()?.nombre : '' }}</div>
             </div>
           </header>
 
-          <h2>1. Resumen</h2>
+          @if (origen()) {
+            <h2>Resumen</h2>
+            <table class="rep-tabla rep-resumen">
+              <tbody>
+                @for (f of detallePorMetodo(); track f.clave) {
+                  <tr><td>{{ f.etiqueta }}</td><td class="num">{{ moneda(f.monto) }}</td></tr>
+                }
+                <tr class="rep-total"><td>Total recibido ({{ ingresosDetalle().length }} registros)</td><td class="num">{{ moneda(totalDetalle()) }}</td></tr>
+              </tbody>
+            </table>
+
+            @if (detallePorTipo().length) {
+              <h2>Por tipo</h2>
+              <table class="rep-tabla rep-resumen">
+                <tbody>
+                  @for (f of detallePorTipo(); track f.clave) {
+                    <tr><td>{{ f.etiqueta }}</td><td class="num">{{ moneda(f.monto) }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            }
+
+            <h2>Detalle del conteo</h2>
+            @if (!ingresosDetalle().length) {
+              <p class="rep-gris">Sin ingresos de este origen en el periodo.</p>
+            } @else {
+              <table class="rep-tabla">
+                <thead>
+                  <tr><th>Fecha</th><th>N.º</th><th>Tipo</th><th>Origen</th><th>Método</th><th>Contó</th><th>Testigo</th><th class="num">Monto</th></tr>
+                </thead>
+                <tbody>
+                  @for (r of ingresosDetalle(); track r.id) {
+                    <tr>
+                      <td>{{ fechaCorta(r['fecha']) }}</td>
+                      <td>{{ r['numeroRecibo'] ?? '—' }}</td>
+                      <td>{{ tipoDe(r) }}</td>
+                      <td>{{ origenDe(r) }}</td>
+                      <td>{{ nombreMetodo(metodoDe(r)) }}</td>
+                      <td>{{ r['contador'] || '—' }}</td>
+                      <td>{{ r['testigo'] || '—' }}</td>
+                      <td class="num">{{ moneda(r['monto']) }}</td>
+                    </tr>
+                  }
+                  <tr class="rep-total"><td colspan="7">Total</td><td class="num">{{ moneda(totalDetalle()) }}</td></tr>
+                </tbody>
+              </table>
+            }
+          } @else {
+          <h2>Resumen</h2>
           <table class="rep-tabla rep-resumen">
             <tbody>
               <tr><td>Ofrendas, diezmos y donaciones ({{ ingresos().length }})</td><td class="num">{{ moneda(t().ingresos) }}</td></tr>
@@ -279,7 +340,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
           </table>
 
           @if (!metodo()) {
-            <h2>2. Por método de pago</h2>
+            <h2>Por método de pago</h2>
             <table class="rep-tabla">
               <thead>
                 <tr><th>Método</th><th class="num">Ofrendas / diezmos</th><th class="num">Ventas</th><th class="num">Pagos y gastos</th><th class="num">Balance</th></tr>
@@ -298,7 +359,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
             </table>
           }
 
-          <h2>{{ metodo() ? '2' : '3' }}. Ofrendas, diezmos e ingresos — conteo</h2>
+          <h2>Ofrendas, diezmos e ingresos — conteo</h2>
           @if (!ingresos().length) {
             <p class="rep-gris">Sin ingresos en el periodo.</p>
           } @else {
@@ -332,7 +393,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
             }
           }
 
-          <h2>{{ metodo() ? '3' : '4' }}. Pagos y gastos</h2>
+          <h2>Pagos y gastos</h2>
           @if (!pagos().length) {
             <p class="rep-gris">Sin pagos en el periodo.</p>
           } @else {
@@ -356,7 +417,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
             </table>
           }
 
-          <h2>{{ metodo() ? '4' : '5' }}. Ventas</h2>
+          <h2>Ventas</h2>
           @if (!ventas().length) {
             <p class="rep-gris">Sin ventas en el periodo.</p>
           } @else {
@@ -371,7 +432,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
           }
 
           @if (porMes().length > 1) {
-            <h2>{{ metodo() ? '5' : '6' }}. Balance mes a mes</h2>
+            <h2>Balance mes a mes</h2>
             <table class="rep-tabla">
               <thead>
                 <tr><th>Mes</th><th class="num">Entradas</th><th class="num">Salidas</th><th class="num">Balance</th></tr>
@@ -389,6 +450,8 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
             </table>
           }
 
+          }
+
           <footer class="rep-firmas">
             <div>Tesorero(a)</div>
             <div>Revisado por</div>
@@ -398,6 +461,36 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
     </div>
   `,
   styles: `
+    .detalle-cabecera {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      .tarjeta-titulo {
+        margin: 0;
+      }
+      select {
+        width: auto;
+        min-width: 190px;
+      }
+      @media (max-width: 599px) {
+        .acciones {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          width: 100%;
+        }
+        select {
+          grid-column: 1 / -1;
+          width: 100%;
+          min-width: 0;
+        }
+        .btn {
+          justify-content: center;
+        }
+      }
+    }
     .fecha-filtro {
       display: inline-flex;
       align-items: center;
@@ -461,6 +554,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
 
     /* ───── Reporte impreso: documento sobrio en blanco y negro ───── */
     .reporte {
+      counter-reset: seccion;
       color: #000;
       font-size: 11px;
       line-height: 1.35;
@@ -476,6 +570,10 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
         border-bottom: 1.5px solid #000;
         font-family: var(--fuente-titulo);
         break-after: avoid;
+        &::before {
+          counter-increment: seccion;
+          content: counter(seccion) '. ';
+        }
       }
       p {
         margin: 6px 0 0;
@@ -577,6 +675,8 @@ export class Reportes {
   readonly hasta = signal(ultimoDiaMes());
   /** Método de pago elegido ('' = total, todos los métodos). */
   readonly metodo = signal('');
+  /** Origen elegido en el detalle de ingresos ('' = todos). También define qué se imprime. */
+  readonly origen = signal('');
   readonly cargando = signal(true);
   /** Orígenes de ingreso personalizados (pestaña "Orígenes"). */
   private readonly origenes = signal<Registro[]>([]);
@@ -675,14 +775,21 @@ export class Reportes {
   });
   readonly hayPresupuesto = computed(() => this.presupuestoPorCategoria().size > 0);
 
-  readonly porTipo = computed(() =>
-    agrupar(
-      this.periodo().ingresos.map((r) => ({ ...r, tipoClave: r['tipo'] === 'otro' ? `otro:${r['tipoDetalle'] || 'Otro'}` : r['tipo'] })),
-      'tipoClave',
-      'monto',
-      (v) => (v.startsWith('otro:') ? v.slice(5) : textoTipo({ id: '', tipo: v }, this.tipos())),
-    ),
-  );
+  readonly porTipo = computed(() => this.agruparPorTipo(this.periodo().ingresos));
+
+  /** Orígenes para elegir: los fijos y los creados en la pestaña "Orígenes". */
+  readonly opcionesOrigen = computed(() => [
+    ...ORIGEN_INGRESO.map((o) => ({ valor: o.valor, etiqueta: o.valor === 'otro' ? 'Otro' : o.etiqueta })),
+    ...this.origenes().map((o) => ({ valor: o.id, etiqueta: String(o['nombre'] ?? o.id) })),
+  ]);
+  /** Ingresos del detalle (y del reporte impreso) con el origen elegido. */
+  readonly ingresosDetalle = computed(() => {
+    const o = this.origen();
+    return o ? this.ingresos().filter((r) => String(r['origen'] || 'culto') === o) : this.ingresos();
+  });
+  readonly totalDetalle = computed(() => sumar(this.ingresosDetalle(), 'monto'));
+  readonly detallePorMetodo = computed(() => agrupar(this.ingresosDetalle(), 'metodo', 'monto', (v) => this.nombreMetodo(v)));
+  readonly detallePorTipo = computed(() => this.agruparPorTipo(this.ingresosDetalle()));
 
   readonly ventasPorMetodo = computed(() => agrupar(this.ventas(), 'metodoPago', 'total', (v) => this.nombreMetodo(v)));
 
@@ -785,6 +892,20 @@ export class Reportes {
     }
   }
 
+  /** Los tipos escritos a mano ("Otro") se agrupan por lo escrito; el resto por su clave (para comparar con el presupuesto). */
+  private agruparPorTipo(lista: Registro[]) {
+    return agrupar(
+      lista.map((r) => ({ ...r, tipoClave: r['tipo'] === 'otro' ? `otro:${r['tipoDetalle'] || 'Otro'}` : r['tipo'] })),
+      'tipoClave',
+      'monto',
+      (v) => (v.startsWith('otro:') ? v.slice(5) : textoTipo({ id: '', tipo: v }, this.tipos())),
+    );
+  }
+
+  nombreOrigen(v: string) {
+    return this.opcionesOrigen().find((o) => o.valor === v)?.etiqueta ?? v;
+  }
+
   nombreMetodo(m: string) {
     return METODO_PAGO.find((o) => o.valor === m)?.etiqueta ?? 'Sin especificar';
   }
@@ -815,12 +936,15 @@ export class Reportes {
   /** Imprime el reporte (no la pantalla). El título sugiere el nombre del PDF. */
   imprimir() {
     const titulo = document.title;
-    document.title = `Reporte financiero - ${this.periodoTexto()}`;
+    document.title = this.origen()
+      ? `Ingresos ${this.nombreOrigen(this.origen())} - ${this.periodoTexto()}`
+      : `Reporte financiero - ${this.periodoTexto()}`;
     window.print();
     document.title = titulo;
   }
 
   exportar() {
+    if (this.origen()) return this.exportarOrigen();
     const filas: (string | number)[][] = [
       [`Reporte financiero — ${this.periodoTexto()}${this.metodo() ? ` — Solo ${this.nombreMetodo(this.metodo())}` : ''}`],
       [],
@@ -844,5 +968,21 @@ export class Reportes {
     filas.push([], ['Detalle de pagos y gastos'], ['Fecha', 'Concepto', 'Pagado a', 'Método', 'Monto']);
     for (const p of this.pagos()) filas.push([p['fecha'], p['concepto'], p['beneficiario'] ?? '', this.nombreMetodo(metodoDe(p)), p['monto']]);
     descargarCSV(`reporte_${this.periodoTexto().replace(/[\s/]+/g, '_')}.csv`, filas);
+  }
+
+  /** CSV solo con los ingresos del origen elegido. */
+  private exportarOrigen() {
+    const nombre = this.nombreOrigen(this.origen());
+    const filas: (string | number)[][] = [
+      [`Ofrendas, diezmos e ingresos — ${nombre} — ${this.periodoTexto()}${this.metodo() ? ` — Solo ${this.nombreMetodo(this.metodo())}` : ''}`],
+      [],
+      ['Método', 'Monto'],
+      ...this.detallePorMetodo().map((f) => [f.etiqueta, f.monto]),
+      ['Total', this.totalDetalle()],
+      [],
+      ['Fecha', 'N.º recibo', 'Tipo', 'Origen', 'Método', 'Contó', 'Testigo', 'Monto'],
+      ...this.ingresosDetalle().map((r) => [r['fecha'], r['numeroRecibo'] ?? '', this.tipoDe(r), this.origenDe(r), this.nombreMetodo(metodoDe(r)), r['contador'] ?? '', r['testigo'] ?? '', r['monto']]),
+    ];
+    descargarCSV(`ingresos_${nombre}_${this.periodoTexto()}`.replace(/[\s/]+/g, '_') + '.csv', filas);
   }
 }
