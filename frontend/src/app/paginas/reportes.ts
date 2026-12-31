@@ -7,6 +7,7 @@ import { ApiService } from '../core/api.service';
 import type { Opcion, Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { deISO, descargarCSV, fechaCorta, fechaLarga, hoy, MESES, moneda, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
+import { DetalleConteo } from './detalle-conteo';
 import { CATEGORIA_EGRESO, METODO_PAGO, ORIGEN_INGRESO, textoOrigen, textoTipo } from '../modulos.config';
 
 interface Fila {
@@ -55,7 +56,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
 /** Reportes financieros por rango de fechas: resumen, desgloses, presupuesto, tendencia mensual y reporte imprimible. */
 @Component({
   selector: 'app-reportes',
-  imports: [FormsModule],
+  imports: [FormsModule, DetalleConteo],
   host: { style: '--modulo: var(--c-tesoreria)' },
   template: `
     <div class="pagina">
@@ -206,26 +207,15 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
             @if (!ingresosDetalle().length) {
               <p class="texto-2">Sin ingresos en el periodo{{ origen() ? ' con ese origen' : '' }}{{ metodo() ? ' con ese método' : '' }}.</p>
             } @else {
-              <div class="tabla-contenedor detalle-ingresos" style="box-shadow: none">
-                <table class="tabla">
-                  <thead>
-                    <tr><th>Fecha</th><th>Tipo</th><th>Origen</th><th>Método</th><th class="num">Monto</th><th>Contó</th><th>Testigo</th></tr>
-                  </thead>
-                  <tbody>
-                    @for (r of ingresosDetalle(); track r.id) {
-                      <tr>
-                        <td data-label="Fecha">{{ fechaCorta(r['fecha']) }}</td>
-                        <td data-label="Tipo" class="principal">{{ tipoDe(r) }}</td>
-                        <td data-label="Origen">{{ origenDe(r) }}</td>
-                        <td data-label="Método"><span class="insignia gris">{{ nombreMetodo(metodoDe(r)) }}</span></td>
-                        <td data-label="Monto" class="num">{{ moneda(r['monto']) }}</td>
-                        <td data-label="Contó">{{ r['contador'] || '—' }}</td>
-                        <td data-label="Testigo">{{ r['testigo'] || '—' }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
+              <app-detalle-conteo
+                [ingresos]="ingresosDetalle()"
+                [todos]="todosLosIngresos()"
+                [tipos]="tipos()"
+                [origenes]="origenes()"
+                [celulas]="celulas()"
+                [eventos]="eventos()"
+                (cambio)="recargarIngresos()"
+              />
               <div class="fila-texto total"><span>Total ({{ ingresosDetalle().length }})</span><strong>{{ moneda(totalDetalle()) }}</strong></div>
             }
           </section>
@@ -450,6 +440,10 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
             </table>
           }
 
+          }
+
+          @if (ingresosDetalle().length) {
+            <p class="rep-gris">Conteo verificado: {{ verificadosDetalle() }} de {{ ingresosDetalle().length }} registros.</p>
           }
 
           <footer class="rep-firmas">
@@ -679,9 +673,11 @@ export class Reportes {
   readonly origen = signal('');
   readonly cargando = signal(true);
   /** Orígenes de ingreso personalizados (pestaña "Orígenes"). */
-  private readonly origenes = signal<Registro[]>([]);
+  readonly origenes = signal<Registro[]>([]);
   /** Tipos de ingreso personalizados (pestaña "Tipos"). */
-  private readonly tipos = signal<Registro[]>([]);
+  readonly tipos = signal<Registro[]>([]);
+  /** Cultos y eventos: dan nombre a cada tarjeta del conteo. */
+  readonly eventos = signal<Registro[]>([]);
   private readonly datos = signal({
     ingresos: [] as Registro[],
     egresos: [] as Registro[],
@@ -787,6 +783,10 @@ export class Reportes {
     const o = this.origen();
     return o ? this.ingresos().filter((r) => String(r['origen'] || 'culto') === o) : this.ingresos();
   });
+  /** Sin filtros de método ni origen: el conteo siempre se confirma completo. */
+  readonly todosLosIngresos = computed(() => this.datos().ingresos);
+  readonly celulas = computed(() => this.datos().celulas);
+  readonly verificadosDetalle = computed(() => this.ingresosDetalle().filter((r) => r['verificado']).length);
   readonly totalDetalle = computed(() => sumar(this.ingresosDetalle(), 'monto'));
   readonly detallePorMetodo = computed(() => agrupar(this.ingresosDetalle(), 'metodo', 'monto', (v) => this.nombreMetodo(v)));
   readonly detallePorTipo = computed(() => this.agruparPorTipo(this.ingresosDetalle()));
@@ -884,11 +884,23 @@ export class Reportes {
       ]);
       this.origenes.set(await this.api.listar('origenes-ingreso', {}, true).catch(() => []));
       this.tipos.set(await this.api.listar('tipos-ingreso', {}, true).catch(() => []));
+      this.eventos.set(await this.api.listar('eventos', {}, true).catch(() => []));
       this.datos.set({ ingresos, egresos, ventas, presupuestos: presupuestos.filter((p) => anios.has(Number(p['anio']))), celulas });
     } catch (e) {
       this.notif.error(mensajeError(e));
     } finally {
       this.cargando.set(false);
+    }
+  }
+
+  /** Tras confirmar, editar o anular: actualiza los ingresos sin recargar toda la pantalla. */
+  async recargarIngresos() {
+    const [desde, hasta] = [this.desde(), this.hasta()];
+    try {
+      const ingresos = await this.api.listar('ingresos', { desde, hasta });
+      if (desde === this.desde() && hasta === this.hasta()) this.datos.update((d) => ({ ...d, ingresos }));
+    } catch (e) {
+      this.notif.error(mensajeError(e));
     }
   }
 

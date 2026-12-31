@@ -86,6 +86,15 @@ export interface ConfigCrud {
   /** Orden por defecto en el cliente cuando no hay campo de fecha. */
   ordenarPor?: string;
   acciones?: AccionExtra[];
+  /** Muestra los registros en tarjetas desplegables (cada una con su tabla) en vez de una sola tabla. */
+  tarjetas?: {
+    grupo: (r: Registro, relaciones: Partial<Record<string, Registro[]>>) => { clave: string; titulo: string };
+    detalle: (lista: Registro[]) => string;
+    /** Recibe todos los registros cargados de la tarjeta, aunque un filtro oculte algunos. */
+    estado?: (lista: Registro[]) => { texto: string; color?: Opcion['color'] };
+  };
+  /** Registros que ya no se pueden editar ni borrar: se muestra un candado con el motivo. */
+  bloqueado?: { si: (r: Registro) => boolean; motivo: string };
   /** Botón para activar/desactivar un campo booleano directamente desde la tabla (requiere permiso de edición). */
   alternar?: Alternar;
 }

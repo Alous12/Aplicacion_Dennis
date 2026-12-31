@@ -6,7 +6,7 @@ import { Component, HostListener, input, output } from '@angular/core';
   template: `
     @if (abierto()) {
       <div class="fondo" (click)="cerrar.emit()"></div>
-      <section class="dialogo" role="dialog" aria-modal="true" [attr.aria-label]="titulo()">
+      <section class="dialogo" [class.angosto]="angosto()" role="dialog" aria-modal="true" [attr.aria-label]="titulo()">
         <span class="asa" aria-hidden="true"></span>
         <header>
           <h2>{{ titulo() }}</h2>
@@ -60,6 +60,9 @@ import { Component, HostListener, input, output } from '@angular/core';
         max-height: calc(100dvh - 48px);
         border-radius: 16px;
         animation: aparecer 0.15s ease-out;
+      }
+      .dialogo.angosto {
+        width: min(460px, calc(100vw - 48px));
       }
       .asa {
         display: none;
@@ -115,6 +118,8 @@ import { Component, HostListener, input, output } from '@angular/core';
 export class Modal {
   readonly abierto = input(false);
   readonly titulo = input('');
+  /** Diálogo más angosto en escritorio (confirmaciones y formularios cortos). */
+  readonly angosto = input(false);
   readonly cerrar = output<void>();
 
   @HostListener('document:keydown.escape')

@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { mensajeError } from '../core/auth.interceptor';
@@ -10,6 +11,7 @@ import { descargarCSV, fechaCorta, moneda, nombreCompleto, primerDiaMes, sinMeta
 import type { AccionExtra, Campo, ConfigCrud } from './crud.config';
 import { FormularioCampos } from './formulario-campos';
 import { Modal } from './modal';
+import { TarjetaDesplegable } from './tarjeta-desplegable';
 
 const normalizar = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
@@ -20,7 +22,7 @@ const normalizar = (s: string) =>
  */
 @Component({
   selector: 'app-crud-pagina',
-  imports: [FormsModule, RouterLink, Modal, FormularioCampos],
+  imports: [FormsModule, NgTemplateOutlet, RouterLink, Modal, FormularioCampos, TarjetaDesplegable],
   host: { '[style.--modulo]': 'colorModulo()' },
   styles: `
     .alternar {
@@ -31,6 +33,25 @@ const normalizar = (s: string) =>
         color: var(--i-verde-t);
         border-color: color-mix(in srgb, var(--exito) 45%, transparent);
         background: var(--i-verde-f);
+      }
+    }
+    .tarjetas {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+      .tabla-contenedor {
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+      }
+    }
+    .total-general {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 4px 16px;
+      strong {
+        font-size: 18px;
       }
     }
     tr.apagado td:not(.acciones-celda) {
@@ -88,6 +109,34 @@ const normalizar = (s: string) =>
           No hay registros{{ items().length ? ' con esos filtros' : ' todavía' }}.
         </div>
       } @else {
+        @if (c.tarjetas) {
+          <div class="tarjetas">
+            @for (g of grupos(); track g.clave) {
+              @let abierta = abiertas().has(g.clave);
+              <app-tarjeta-desplegable
+                [titulo]="g.titulo"
+                [detalle]="g.detalle"
+                [total]="g.total"
+                [estado]="g.estado"
+                [abierta]="abierta"
+                (alternar)="alternarTarjeta(g.clave)"
+              >
+                @if (abierta) {
+                  <ng-container [ngTemplateOutlet]="tabla" [ngTemplateOutletContext]="{ $implicit: g.registros }" />
+                }
+              </app-tarjeta-desplegable>
+            }
+            @if (c.totalizar) {
+              <div class="total-general"><span>Total ({{ filtrados().length }} registros)</span><strong class="tnum">{{ total(filtrados()) }}</strong></div>
+            }
+          </div>
+        } @else {
+          <ng-container [ngTemplateOutlet]="tabla" [ngTemplateOutletContext]="{ $implicit: filtrados() }" />
+        }
+      }
+    </div>
+
+    <ng-template #tabla let-lista>
         <div class="tabla-contenedor">
           <table class="tabla">
             <thead>
@@ -99,7 +148,7 @@ const normalizar = (s: string) =>
               </tr>
             </thead>
             <tbody>
-              @for (it of filtrados(); track it.id) {
+              @for (it of lista; track it.id) {
                 <tr [class.apagado]="c.alternar && it[c.alternar.campo] === false">
                   @for (campo of columnas(); track campo.clave) {
                     @let v = celda(it, campo);
@@ -144,12 +193,16 @@ const normalizar = (s: string) =>
                         </a>
                       }
                     }
-                    @if (puedeEditar()) {
+                    @let candado = c.bloqueado?.si(it);
+                    @if (candado && puedeEditar()) {
+                      <span class="insignia verde" [title]="c.bloqueado!.motivo"><span class="icono">lock</span> Verificado</span>
+                    }
+                    @if (puedeEditar() && !candado) {
                       <button class="btn btn-icono" type="button" (click)="editar(it)" title="Editar" aria-label="Editar">
                         <span class="icono">edit</span>
                       </button>
                     }
-                    @if (puedeBorrar()) {
+                    @if (puedeBorrar() && !candado) {
                       <button class="btn btn-icono" type="button" (click)="eliminar(it)" title="Eliminar" aria-label="Eliminar">
                         <span class="icono rojo-texto">delete</span>
                       </button>
@@ -164,9 +217,9 @@ const normalizar = (s: string) =>
                 @let despues = columnas().length - antes - 1;
                 <tr>
                   @if (antes > 0) {
-                    <td [attr.colspan]="antes" class="vacio texto-2">Total ({{ filtrados().length }} registros)</td>
+                    <td [attr.colspan]="antes" class="vacio texto-2">Total ({{ lista.length }} registros)</td>
                   }
-                  <td [attr.data-label]="'Total (' + filtrados().length + ' registros)'" class="num">{{ total() }}</td>
+                  <td [attr.data-label]="'Total (' + lista.length + ' registros)'" class="num">{{ total(lista) }}</td>
                   @if (despues > 0) {
                     <td [attr.colspan]="despues" class="vacio"></td>
                   }
@@ -176,8 +229,7 @@ const normalizar = (s: string) =>
             }
           </table>
         </div>
-      }
-    </div>
+    </ng-template>
 
     <app-modal [abierto]="modalAbierto()" [titulo]="(borrador['id'] ? 'Editar ' : 'Nuevo ') + c.singular" (cerrar)="modalAbierto.set(false)">
       <form id="form-crud" #f="ngForm" (ngSubmit)="guardar(f.invalid)">
@@ -236,11 +288,43 @@ export class CrudPagina {
   /** Cuántas columnas hay antes de la que se suma: el total queda debajo de su columna. */
   readonly columnaTotal = computed(() => Math.max(0, this.columnas().findIndex((c) => c.clave === this.config().totalizar)));
 
-  readonly total = computed(() => {
-    const campo = this.config().totalizar;
-    if (!campo) return '';
-    return moneda(this.filtrados().reduce((s, it) => s + (Number(it[campo]) || 0), 0));
+  /** Tarjetas abiertas (con "tarjetas" en la configuración). */
+  readonly abiertas = signal<ReadonlySet<string>>(new Set());
+  readonly grupos = computed(() => {
+    const t = this.config().tarjetas;
+    if (!t) return [];
+    const rel = this.relaciones();
+    const agrupar = (lista: Registro[]) => {
+      const m = new Map<string, { clave: string; titulo: string; registros: Registro[] }>();
+      for (const r of lista) {
+        const g = t.grupo(r, rel);
+        const previo = m.get(g.clave);
+        if (previo) previo.registros.push(r);
+        else m.set(g.clave, { ...g, registros: [r] });
+      }
+      return m;
+    };
+    const completos = agrupar(this.items());
+    return [...agrupar(this.filtrados()).values()].map((g) => ({
+      ...g,
+      detalle: t.detalle(g.registros),
+      total: this.total(g.registros),
+      estado: t.estado?.(completos.get(g.clave)?.registros ?? g.registros) ?? null,
+    }));
   });
+
+  alternarTarjeta(clave: string) {
+    this.abiertas.update((s) => {
+      const n = new Set(s);
+      if (!n.delete(clave)) n.add(clave);
+      return n;
+    });
+  }
+
+  total(lista: Registro[]) {
+    const campo = this.config().totalizar;
+    return campo ? moneda(lista.reduce((s, it) => s + (Number(it[campo]) || 0), 0)) : '';
+  }
 
   constructor() {
     effect(() => {
@@ -373,16 +457,20 @@ export class CrudPagina {
     const id = this.borrador['id'] as string | undefined;
     this.guardando.set(true);
     try {
+      let guardado: Registro;
       if (id) {
         const extra = Object.fromEntries(
           Object.entries(this.borrador).filter(([k]) => !(k in datos) && !['id', 'creadoEn', 'actualizadoEn', 'creadoPor', 'actualizadoPor'].includes(k)),
         );
-        await this.api.actualizar(this.config().coleccion, id, { ...extra, ...datos });
+        guardado = await this.api.actualizar(this.config().coleccion, id, { ...extra, ...datos });
       } else {
-        await this.api.crear(this.config().coleccion, datos);
+        guardado = await this.api.crear(this.config().coleccion, datos);
       }
       this.notif.exito(`${this.config().singular} guardado`);
       this.modalAbierto.set(false);
+      // Deja abierta la tarjeta donde quedó lo que se acaba de guardar.
+      const tarjeta = this.config().tarjetas?.grupo(guardado, this.relaciones()).clave;
+      if (tarjeta) this.abiertas.update((s) => new Set(s).add(tarjeta));
       await this.cargar();
     } catch (e) {
       this.notif.error(mensajeError(e));

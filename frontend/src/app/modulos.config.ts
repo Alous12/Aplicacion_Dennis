@@ -1,6 +1,6 @@
-import type { Registro } from './core/modelos';
+import type { Opcion, Registro } from './core/modelos';
 import type { Acceso } from './core/permisos';
-import { hoy } from './core/utilidades';
+import { deISO, hoy, moneda } from './core/utilidades';
 import { opciones, type Campo, type ConfigCrud } from './shared/crud.config';
 
 /** Permisos: deben coincidir con backend/src/routes/modulos.ts ('todos' o el permiso de la categoría). */
@@ -104,6 +104,39 @@ export function textoOrigen(r: Registro, personalizados: Registro[] = []): strin
   if (o === 'otro') return String(r['origenDetalle'] || 'Otro');
   return ORIGEN_INGRESO.find((x) => x.valor === o)?.etiqueta ?? String(personalizados.find((p) => p.id === o)?.['nombre'] ?? o);
 }
+const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+/**
+ * Tarjeta a la que pertenece un ingreso: la de su fecha y origen ("Dom 20/12 · Servicio dominical").
+ * Con origen "Culto" y un culto elegido, cada culto tiene su propia tarjeta.
+ */
+export function grupoIngreso(r: Registro, origenes: Registro[] = [], eventos: Registro[] = []): { clave: string; titulo: string } {
+  const origen = String(r['origen'] || 'culto');
+  const evento = origen === 'culto' ? String(r['eventoId'] ?? '') : '';
+  const nombre = eventos.find((e) => e.id === evento)?.['titulo'] || textoOrigen({ ...r, origen }, origenes);
+  const f = deISO(String(r['fecha']));
+  const p = (n: number) => String(n).padStart(2, '0');
+  const anio = f.getFullYear() === new Date().getFullYear() ? '' : `/${f.getFullYear()}`;
+  return {
+    clave: [r['fecha'], origen, evento || (origen === 'otro' ? nombre : '')].join('|'),
+    titulo: `${DIAS_CORTOS[f.getDay()]} ${p(f.getDate())}/${p(f.getMonth() + 1)}${anio} · ${nombre}`,
+  };
+}
+
+/** "4 registros · Efectivo Bs 74,00 · QR Bs 50,00" */
+export function resumenIngresos(lista: Registro[]): string {
+  const m = new Map<string, number>();
+  for (const r of lista) m.set(String(r['metodo'] ?? ''), (m.get(String(r['metodo'] ?? '')) ?? 0) + (Number(r['monto']) || 0));
+  return [
+    `${lista.length} ${lista.length === 1 ? 'registro' : 'registros'}`,
+    ...[...m].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${METODO_PAGO.find((o) => o.valor === k)?.etiqueta ?? 'Sin especificar'} ${moneda(v)}`),
+  ].join(' · ');
+}
+
+/** Estado del conteo de una tarjeta. */
+export const estadoConteo = (lista: Registro[]): { texto: string; color: Opcion['color'] } =>
+  lista.every((r) => r['verificado']) ? { texto: 'Verificado', color: 'verde' } : { texto: 'Pendiente de verificar', color: 'ambar' };
+
 export const METODO_PAGO = opciones({ efectivo: 'Efectivo', transferencia: 'Transferencia', qr: 'QR' });
 export const CATEGORIA_EGRESO = opciones(
   {
@@ -390,6 +423,12 @@ export const MANTENIMIENTOS: ConfigCrud = {
 
 // ═════════ Tesorería ═════════
 /** Conteo del dinero: quién contó y el testigo que lo acompañó (nombres escritos). */
+/** Con el conteo confirmado (Tesorería → Reportes) el ingreso queda cerrado. */
+const CONTEO_CERRADO: ConfigCrud['bloqueado'] = {
+  si: (r) => r['verificado'] === true,
+  motivo: 'El conteo ya está verificado. El administrador puede reabrirlo en Reportes.',
+};
+
 const CAMPOS_CONTEO: Campo[] = [
   {
     clave: 'contador',
@@ -397,7 +436,7 @@ const CAMPOS_CONTEO: Campo[] = [
     etiquetaTabla: 'Contó',
     tipo: 'texto',
     enTabla: true,
-    ayuda: 'Persona que contó el dinero.',
+    ayuda: 'Opcional: también se escribe al confirmar el conteo en Reportes.',
   },
   {
     clave: 'testigo',
@@ -422,6 +461,12 @@ export const INGRESOS: ConfigCrud = {
   escribir: 'tesoreria',
   editar: 'tesoreria',
   borrar: 'tesoreria',
+  bloqueado: CONTEO_CERRADO,
+  tarjetas: {
+    grupo: (r, rel) => grupoIngreso(r, rel['origenes-ingreso'], rel['eventos']),
+    detalle: resumenIngresos,
+    estado: estadoConteo,
+  },
   acciones: [{ icono: 'receipt_long', etiqueta: 'Ver recibo', ruta: (r) => ['/tesoreria/recibo', r.id] }],
   campos: [
     { clave: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', requerido: true, enTabla: true, defecto: hoy },
@@ -482,6 +527,7 @@ export const INGRESOS_HOGAR: ConfigCrud = {
   escribir: 'hogar',
   editar: 'tesoreria',
   borrar: 'tesoreria',
+  bloqueado: CONTEO_CERRADO,
   acciones: [{ icono: 'receipt_long', etiqueta: 'Ver recibo', ruta: (r) => ['/tesoreria/recibo', r.id] }],
   campos: [
     { clave: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', requerido: true, enTabla: true, defecto: hoy },

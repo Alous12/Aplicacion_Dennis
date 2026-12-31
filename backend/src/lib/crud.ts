@@ -31,6 +31,8 @@ export interface OpcionesCrud {
     /** Datos guardados antes del cambio (solo al editar). */
     previo?: Record<string, unknown>,
   ) => Promise<Record<string, unknown>> | Record<string, unknown>;
+  /** Lanza un error si el registro no se puede eliminar (p. ej. un ingreso ya verificado). */
+  antesDeBorrar?: (previo: Record<string, unknown>) => void;
 }
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -115,6 +117,7 @@ export function crearCrud(op: OpcionesCrud): Router {
         const filtro = await op.alcance(req);
         if (filtro && !filtro(aObjeto(previo.id, previo.data()!))) throw new HttpError(404, 'No encontrado');
       }
+      op.antesDeBorrar?.(previo.data()!);
       await ref.delete();
       // Queda registrado quién eliminó qué (con copia de los datos por si hay que recuperarlo).
       await auditar(req, 'eliminar', { coleccion: op.coleccion, docId: ref.id, datos: previo.data() });

@@ -1,10 +1,11 @@
 import { Router, type Request } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
+import { auditar } from '../lib/auditoria';
 import { crearCrud } from '../lib/crud';
 import { HttpError } from '../lib/errores';
 import { db } from '../lib/firebase';
-import { contexto, tienePermiso, type Acceso } from '../lib/permisos';
+import { contexto, requiere, requiereAdmin, tienePermiso, type Acceso } from '../lib/permisos';
 
 // ───────── Ayudantes de validación ─────────
 const texto = (max = 200) => z.string().trim().max(max).optional().default('');
@@ -402,6 +403,64 @@ async function validarOrigen(origen: string) {
   if (!(await db.collection('origenesIngreso').doc(origen).get()).exists) throw new HttpError(400, 'El origen del ingreso no existe');
 }
 
+// ───────── Conteo: dos personas confirman el dinero recibido en un servicio ─────────
+const idsConteo = z.array(z.string().min(1).max(100)).min(1, 'No hay ingresos por confirmar').max(400, 'Demasiados registros en un solo conteo');
+/** Para comparar nombres sin importar mayúsculas, tildes ni espacios de más. */
+const nombreSimple = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const centavos = (n: unknown) => Math.round((Number(n) || 0) * 100);
+
+/** Un ingreso con el conteo verificado no se edita ni se elimina (el administrador puede reabrir el conteo). */
+function exigirSinVerificar(ingreso?: Record<string, unknown>) {
+  if (ingreso?.verificado) throw new HttpError(409, 'El conteo de este ingreso ya está verificado. Pide al administrador que lo reabra.');
+}
+
+modulos.post('/ingresos/confirmar-conteo', requiere('tesoreria'), async (req, res) => {
+  const datos = z
+    .object({
+      ids: idsConteo,
+      total: z.coerce.number(), // lo que vio en pantalla quien confirma
+      contador: z.string().trim().min(1, 'Escribe quién contó').max(120),
+      testigo: z.string().trim().min(1, 'Escribe el nombre del testigo').max(120),
+    })
+    .parse(req.body);
+  if (nombreSimple(datos.contador) === nombreSimple(datos.testigo)) throw new HttpError(400, 'El testigo debe ser otra persona');
+  const refs = [...new Set(datos.ids)].map((id) => db.collection('ingresos').doc(id));
+  await db.runTransaction(async (tx) => {
+    const docs = await tx.getAll(...refs);
+    const suma = docs.reduce((s, d) => s + centavos(d.data()?.monto), 0);
+    // Alguien cambió, anuló o confirmó algo mientras la pantalla estaba abierta.
+    if (docs.some((d) => !d.exists || d.data()?.verificado) || suma !== centavos(datos.total)) {
+      throw new HttpError(409, 'Los ingresos cambiaron. Revisa el total y vuelve a confirmar.');
+    }
+    const cambios = {
+      contador: datos.contador,
+      testigo: datos.testigo,
+      verificado: true,
+      verificadoPor: req.usuario!.email,
+      verificadoEn: new Date().toISOString(),
+      actualizadoPor: req.usuario!.email,
+      actualizadoEn: FieldValue.serverTimestamp(),
+    };
+    for (const d of docs) tx.update(d.ref, cambios);
+  });
+  await auditar(req, 'confirmar-conteo', { coleccion: 'ingresos', descripcion: `Contó: ${datos.contador}. Testigo: ${datos.testigo}`, datos: { ids: datos.ids, total: datos.total } });
+  res.json({ confirmados: refs.length });
+});
+
+modulos.post('/ingresos/reabrir-conteo', requiereAdmin, async (req, res) => {
+  const { ids: lista } = z.object({ ids: idsConteo }).parse(req.body);
+  const refs = [...new Set(lista)].map((id) => db.collection('ingresos').doc(id));
+  await db.runTransaction(async (tx) => {
+    const docs = await tx.getAll(...refs);
+    for (const d of docs) {
+      if (!d.exists) continue;
+      tx.update(d.ref, { verificado: false, verificadoPor: '', verificadoEn: '', actualizadoPor: req.usuario!.email, actualizadoEn: FieldValue.serverTimestamp() });
+    }
+  });
+  await auditar(req, 'reabrir-conteo', { coleccion: 'ingresos', datos: { ids: lista } });
+  res.json({ reabiertos: refs.length });
+});
+
 // Con permiso "tesoreria" se gestiona todo. Con permiso "hogar" solo se VEN y REGISTRAN
 // los ingresos de la propia iglesia en el hogar (no se pueden editar ni borrar).
 modulos.use(
@@ -434,7 +493,9 @@ modulos.use(
       testigo: texto(120), // quién lo acompañó en el conteo
       descripcion: texto(500),
     }),
-    preparar: async (datos, req, esNuevo) => {
+    antesDeBorrar: exigirSinVerificar,
+    preparar: async (datos, req, esNuevo, previo) => {
+      exigirSinVerificar(previo);
       datos = await validarTipo(datos);
       if (await tienePermiso(req, 'tesoreria')) {
         await validarOrigen(String(datos.origen));
