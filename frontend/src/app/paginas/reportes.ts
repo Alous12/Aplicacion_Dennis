@@ -9,6 +9,7 @@ import { NotificacionesService } from '../core/notificaciones.service';
 import { deISO, descargarCSV, fechaCorta, fechaLarga, hoy, MESES, moneda, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
 import { DetalleConteo, type ConteoImpreso } from './detalle-conteo';
 import { CATEGORIA_EGRESO, METODO_PAGO, ORIGEN_INGRESO, textoOrigen, textoTipo } from '../modulos.config';
+import { Deslizable } from '../shared/deslizable';
 
 interface Fila {
   clave: string;
@@ -56,7 +57,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
 /** Reportes financieros por rango de fechas: resumen, desgloses, presupuesto, tendencia mensual y reporte imprimible. */
 @Component({
   selector: 'app-reportes',
-  imports: [FormsModule, DetalleConteo],
+  imports: [Deslizable, FormsModule, DetalleConteo],
   host: { style: '--modulo: var(--c-tesoreria)' },
   template: `
     <div class="pagina">
@@ -70,13 +71,15 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
         </div>
 
         <div class="barra-filtros">
-          <div class="chips" style="margin: 0" role="group" aria-label="Periodo">
-            @for (a of atajos; track a.clave) {
-              <button type="button" class="chip" [class.activo]="atajoActivo() === a.clave" [attr.aria-pressed]="atajoActivo() === a.clave" (click)="usarAtajo(a.clave)">
-                {{ a.etiqueta }}
-              </button>
-            }
-          </div>
+          <app-deslizable>
+            <div class="chips" style="margin: 0" role="group" aria-label="Periodo">
+              @for (a of atajos; track a.clave) {
+                <button type="button" class="chip" [class.activo]="atajoActivo() === a.clave" [attr.aria-pressed]="atajoActivo() === a.clave" (click)="usarAtajo(a.clave)">
+                  {{ a.etiqueta }}
+                </button>
+              }
+            </div>
+          </app-deslizable>
           <label class="fecha-filtro">
             <span>Desde</span>
             <input class="control" type="date" aria-label="Desde" [max]="hasta()" [ngModel]="desde()" (ngModelChange)="cambiarFecha('desde', $event)" />
@@ -86,12 +89,14 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
             <input class="control" type="date" aria-label="Hasta" [min]="desde()" [ngModel]="hasta()" (ngModelChange)="cambiarFecha('hasta', $event)" />
           </label>
         </div>
-        <div class="chips" role="group" aria-label="Método de pago">
-          <button type="button" class="chip" [class.activo]="!metodo()" [attr.aria-pressed]="!metodo()" (click)="metodo.set('')">Total</button>
-          @for (m of metodos; track m.valor) {
-            <button type="button" class="chip" [class.activo]="metodo() === m.valor" [attr.aria-pressed]="metodo() === m.valor" (click)="metodo.set(m.valor)">{{ m.etiqueta }}</button>
-          }
-        </div>
+        <app-deslizable>
+          <div class="chips" role="group" aria-label="Método de pago">
+            <button type="button" class="chip" [class.activo]="!metodo()" [attr.aria-pressed]="!metodo()" (click)="metodo.set('')">Total</button>
+            @for (m of metodos; track m.valor) {
+              <button type="button" class="chip" [class.activo]="metodo() === m.valor" [attr.aria-pressed]="metodo() === m.valor" (click)="metodo.set(m.valor)">{{ m.etiqueta }}</button>
+            }
+          </div>
+        </app-deslizable>
 
         @if (cargando()) {
           <div class="cargando"></div>
@@ -501,6 +506,15 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
       color: var(--texto-2);
       input {
         width: auto;
+      }
+      @media (max-width: 599px) {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+        input {
+          width: 100%;
+          min-width: 0;
+        }
       }
     }
     .barras {

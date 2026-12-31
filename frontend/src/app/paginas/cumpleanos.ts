@@ -6,13 +6,14 @@ import { ApiService } from '../core/api.service';
 import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { deISO, MESES, nombreCompleto, proximoCumpleanos } from '../core/utilidades';
+import { Deslizable } from '../shared/deslizable';
 
 const normalizar = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
 /** Cumpleaños de los integrantes: todos a la vez (por defecto) o los de un mes. */
 @Component({
   selector: 'app-cumpleanos',
-  imports: [FormsModule, RouterLink],
+  imports: [Deslizable, FormsModule, RouterLink],
   host: { style: '--modulo: var(--c-miembros)' },
   template: `
     <div class="pagina">
@@ -26,16 +27,18 @@ const normalizar = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M
         </div>
       </div>
 
-      <div class="chips no-imprimir">
-        <button type="button" class="chip" [class.activo]="mes() === -1" [attr.aria-pressed]="mes() === -1" (click)="mes.set(-1)">
-          Todos<span class="num">{{ conFecha().length || '' }}</span>
-        </button>
-        @for (m of meses; track $index) {
-          <button type="button" class="chip" [class.activo]="mes() === $index" [attr.aria-pressed]="mes() === $index" (click)="mes.set($index)">
-            {{ m }}<span class="num">{{ conteoPorMes()[$index] || '' }}</span>
+      <app-deslizable class="no-imprimir">
+        <div class="chips no-imprimir">
+          <button type="button" class="chip" [class.activo]="mes() === -1" [attr.aria-pressed]="mes() === -1" (click)="mes.set(-1)">
+            Todos<span class="num">{{ conFecha().length || '' }}</span>
           </button>
-        }
-      </div>
+          @for (m of meses; track $index) {
+            <button type="button" class="chip" [class.activo]="mes() === $index" [attr.aria-pressed]="mes() === $index" (click)="mes.set($index)">
+              {{ m }}<span class="num">{{ conteoPorMes()[$index] || '' }}</span>
+            </button>
+          }
+        </div>
+      </app-deslizable>
 
       <div class="barra-filtros no-imprimir">
         <div class="buscador campo">

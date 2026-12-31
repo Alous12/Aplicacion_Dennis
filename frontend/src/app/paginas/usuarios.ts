@@ -7,6 +7,7 @@ import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { etiquetaPermiso, PERMISOS, type Permiso } from '../core/permisos';
 import { Modal } from '../shared/modal';
+import { Deslizable } from '../shared/deslizable';
 
 interface UsuarioApp {
   id: string;
@@ -28,7 +29,7 @@ interface UsuarioApp {
  */
 @Component({
   selector: 'app-usuarios',
-  imports: [FormsModule, Modal],
+  imports: [Deslizable, FormsModule, Modal],
   host: { style: '--modulo: var(--c-admin)' },
   template: `
     <div class="pagina">
@@ -48,13 +49,15 @@ interface UsuarioApp {
       </div>
 
       <div class="barra-filtros">
-        <div class="chips" style="margin: 0">
-          @for (f of filtrosEstado; track f.valor) {
-            <button type="button" class="chip" [class.activo]="filtro() === f.valor" (click)="filtro.set(f.valor)">
-              {{ f.etiqueta }}<span class="num">{{ conteo()[f.valor] || 0 }}</span>
-            </button>
-          }
-        </div>
+        <app-deslizable>
+          <div class="chips" style="margin: 0">
+            @for (f of filtrosEstado; track f.valor) {
+              <button type="button" class="chip" [class.activo]="filtro() === f.valor" (click)="filtro.set(f.valor)">
+                {{ f.etiqueta }}<span class="num">{{ conteo()[f.valor] || 0 }}</span>
+              </button>
+            }
+          </div>
+        </app-deslizable>
         <div class="buscador campo">
           <span class="icono">search</span>
           <input type="search" placeholder="Buscar…" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
@@ -105,7 +108,7 @@ interface UsuarioApp {
                   </td>
                   <td data-label="Iglesia en el hogar">
                     @if (editable) {
-                      <select class="control" [value]="u.celulaId" (change)="asignarHogar(u, $any($event.target))" aria-label="Iglesia en el hogar">
+                      <select class="control" style="min-width: 150px" [value]="u.celulaId" (change)="asignarHogar(u, $any($event.target))" aria-label="Iglesia en el hogar">
                         <option value="">— Ninguna —</option>
                         @for (c of hogares(); track c.id) {
                           <option [value]="c.id" [selected]="c.id === u.celulaId">{{ c['nombre'] }}</option>

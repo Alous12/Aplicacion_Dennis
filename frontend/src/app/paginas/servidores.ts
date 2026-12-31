@@ -190,7 +190,7 @@ interface Borrador {
       flex-direction: column;
       flex: 1;
       min-width: 0;
-      strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      strong { overflow-wrap: anywhere; line-height: 1.25; }
     }
   `,
 })

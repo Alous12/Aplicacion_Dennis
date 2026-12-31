@@ -24,7 +24,7 @@ import { NotificacionesService } from '../core/notificaciones.service';
         </ul>
         <div class="mt">
           <span class="texto-2 pequeno">Puedes administrar:</span>
-          <div class="chips" style="margin-top: 6px">
+          <div class="chips" style="margin-top: 6px; flex-wrap: wrap">
             @for (p of auth.usuario()?.permisos ?? []; track p) {
               <span class="insignia azul">{{ etiqueta(p) }}</span>
             } @empty {

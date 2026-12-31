@@ -9,6 +9,7 @@ import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { aISO, comprimirImagen, descargarCSV, fechaCorta, fechaLarga, hoy, moneda, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
 import { Modal } from '../shared/modal';
+import { Deslizable } from '../shared/deslizable';
 
 interface ConfigVentas {
   qrImagen: string;
@@ -27,7 +28,7 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
 
 @Component({
   selector: 'app-ventas',
-  imports: [FormsModule, Modal, RouterLink],
+  imports: [Deslizable, FormsModule, Modal, RouterLink],
   host: { style: '--modulo: var(--c-ventas)' },
   template: `
     <div class="pagina">
@@ -177,11 +178,13 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
             @if (puedeCuadre()) {
             <div class="tarjeta-titulo"><span class="icono">price_check</span> Cuadre de caja</div>
             <p class="texto-2 pequeno" style="margin-top: 0">Cuánto se generó en el periodo, separado en QR y efectivo, y cuánto registró cada persona.</p>
-            <div class="chips" style="margin-bottom: 8px">
-              <button type="button" class="chip" [class.activo]="rango() === 'hoy'" (click)="elegirRango('hoy')">Hoy</button>
-              <button type="button" class="chip" [class.activo]="rango() === 'semana'" (click)="elegirRango('semana')">Últimos 7 días</button>
-              <button type="button" class="chip" [class.activo]="rango() === 'mes'" (click)="elegirRango('mes')">Este mes</button>
-            </div>
+            <app-deslizable>
+              <div class="chips" style="margin-bottom: 8px">
+                <button type="button" class="chip" [class.activo]="rango() === 'hoy'" (click)="elegirRango('hoy')">Hoy</button>
+                <button type="button" class="chip" [class.activo]="rango() === 'semana'" (click)="elegirRango('semana')">Últimos 7 días</button>
+                <button type="button" class="chip" [class.activo]="rango() === 'mes'" (click)="elegirRango('mes')">Este mes</button>
+              </div>
+            </app-deslizable>
             <div class="barra-filtros" style="margin: 0">
               <input class="control" type="date" aria-label="Desde" [(ngModel)]="desde" (ngModelChange)="rango.set('personalizado'); cargar()" />
               <input class="control" type="date" aria-label="Hasta" [(ngModel)]="hasta" (ngModelChange)="rango.set('personalizado'); cargar()" />
@@ -449,8 +452,9 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
       display: grid;
       gap: 16px;
       align-items: start;
+      grid-template-columns: minmax(0, 1fr);
       @media (min-width: 1100px) {
-        grid-template-columns: 400px 1fr;
+        grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
       }
     }
     .total {

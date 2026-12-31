@@ -202,6 +202,18 @@ const PASOS = ['planificado', 'publicado', 'realizado', 'evaluado'];
         color: var(--texto-2);
         padding-right: 8px;
       }
+      @media (max-width: 599px) {
+        padding-inline: 8px;
+        li {
+          flex: 1 1 0;
+          min-width: 0;
+          flex-direction: column;
+          gap: 4px;
+          padding: 0;
+          font-size: 0.72rem;
+          text-align: center;
+        }
+      }
       .punto {
         width: 28px;
         height: 28px;

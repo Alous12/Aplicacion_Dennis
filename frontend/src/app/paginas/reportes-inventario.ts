@@ -5,6 +5,7 @@ import { ApiService } from '../core/api.service';
 import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { descargarCSV, fechaCorta, moneda, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
+import { Deslizable } from '../shared/deslizable';
 
 const TIPOS: Record<string, { etiqueta: string; color: string }> = {
   entrega: { etiqueta: 'Entrega', color: 'ambar' },
@@ -15,7 +16,7 @@ const TIPOS: Record<string, { etiqueta: string; color: string }> = {
 /** Detalle de cada movimiento del inventario: producto, precio, quién entregó, quién recibió y fecha. */
 @Component({
   selector: 'app-reportes-inventario',
-  imports: [FormsModule],
+  imports: [Deslizable, FormsModule],
   host: { style: '--modulo: var(--c-recursos)' },
   template: `
     <div class="pagina">
@@ -31,11 +32,13 @@ const TIPOS: Record<string, { etiqueta: string; color: string }> = {
       </div>
 
       <div class="barra-filtros no-imprimir">
-        <div class="chips" style="margin: 0">
-          @for (o of vistas; track o.valor) {
-            <button type="button" class="chip" [class.activo]="vista() === o.valor" (click)="vista.set(o.valor)">{{ o.etiqueta }}</button>
-          }
-        </div>
+        <app-deslizable>
+          <div class="chips" style="margin: 0">
+            @for (o of vistas; track o.valor) {
+              <button type="button" class="chip" [class.activo]="vista() === o.valor" (click)="vista.set(o.valor)">{{ o.etiqueta }}</button>
+            }
+          </div>
+        </app-deslizable>
         <select class="control" [ngModel]="producto()" (ngModelChange)="producto.set($event)" aria-label="Producto">
           <option value="">Producto: todos</option>
           @for (p of productos(); track p.id) {

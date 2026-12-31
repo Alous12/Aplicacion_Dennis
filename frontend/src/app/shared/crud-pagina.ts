@@ -153,7 +153,7 @@ const normalizar = (s: string) =>
                   @for (campo of columnas(); track campo.clave) {
                     @let v = celda(it, campo);
                     <td
-                      [attr.data-label]="campo.etiqueta"
+                      [attr.data-label]="campo.etiquetaTabla ?? campo.etiqueta"
                       [class.principal]="campo.clave === c.campoPrincipal"
                       [class.num]="campo.tipo === 'moneda' || campo.tipo === 'numero'"
                       [class.vacio]="!v.texto"

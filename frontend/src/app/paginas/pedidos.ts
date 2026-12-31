@@ -8,6 +8,7 @@ import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { descargarCSV, fechaCorta, hoy, moneda } from '../core/utilidades';
 import { Modal } from '../shared/modal';
+import { Deslizable } from '../shared/deslizable';
 
 interface ItemPedido {
   productoId: string;
@@ -27,7 +28,7 @@ const ESTADOS: Record<string, { etiqueta: string; color: string }> = {
 /** Pedidos anticipados para kermés: se anotan antes del evento y al cobrarlos pasan a ser ventas. */
 @Component({
   selector: 'app-pedidos',
-  imports: [FormsModule, Modal, RouterLink],
+  imports: [Deslizable, FormsModule, Modal, RouterLink],
   host: { style: '--modulo: var(--c-ventas)' },
   template: `
     <div class="pagina">
@@ -48,11 +49,13 @@ const ESTADOS: Record<string, { etiqueta: string; color: string }> = {
           <span class="icono">search</span>
           <input type="search" placeholder="Buscar cliente o teléfono…" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
         </div>
-        <div class="chips">
-          @for (e of filtrosEstado; track e.valor) {
-            <button type="button" class="chip" [class.activo]="filtro() === e.valor" (click)="filtro.set(e.valor)">{{ e.etiqueta }}</button>
-          }
-        </div>
+        <app-deslizable>
+          <div class="chips">
+            @for (e of filtrosEstado; track e.valor) {
+              <button type="button" class="chip" [class.activo]="filtro() === e.valor" (click)="filtro.set(e.valor)">{{ e.etiqueta }}</button>
+            }
+          </div>
+        </app-deslizable>
       </div>
 
       <div class="estadisticas">

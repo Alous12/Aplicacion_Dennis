@@ -279,10 +279,13 @@ const NAV_INFERIOR = [
       flex-direction: column;
       line-height: 1.1;
       strong {
-        font-size: 17px;
+        /* Hasta dos líneas: el nombre de la iglesia se lee completo */
+        font-size: 15px;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
         overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        overflow-wrap: anywhere;
       }
       small {
         font-size: 10px;

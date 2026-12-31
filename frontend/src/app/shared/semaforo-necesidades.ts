@@ -100,7 +100,7 @@ export interface FilaSemaforo {
         flex: 1;
         align-items: flex-start;
         gap: 3px;
-        strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+        strong { overflow-wrap: anywhere; line-height: 1.25; }
       }
       .insignia { white-space: nowrap; }
     }

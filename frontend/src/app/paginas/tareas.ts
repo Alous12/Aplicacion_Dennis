@@ -7,6 +7,7 @@ import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { diasHasta, fechaCorta } from '../core/utilidades';
 import { Modal } from '../shared/modal';
+import { Deslizable } from '../shared/deslizable';
 
 type Estado = 'por_hacer' | 'en_progreso' | 'concluido';
 
@@ -39,7 +40,7 @@ interface Borrador {
  */
 @Component({
   selector: 'app-tareas',
-  imports: [FormsModule, Modal],
+  imports: [Deslizable, FormsModule, Modal],
   host: { style: '--modulo: var(--c-admin)' },
   template: `
     <div class="pagina">
@@ -59,11 +60,13 @@ interface Borrador {
           <span class="icono">search</span>
           <input type="search" placeholder="Buscar…" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" />
         </div>
-        <div class="chips">
-          <button type="button" class="chip" [class.activo]="vista() === 'mias'" (click)="vista.set('mias')">Asignadas a mí</button>
-          <button type="button" class="chip" [class.activo]="vista() === 'creadas'" (click)="vista.set('creadas')">Reportadas / creadas por mí</button>
-          <button type="button" class="chip" [class.activo]="vista() === 'todas'" (click)="vista.set('todas')">{{ gestor() ? 'Todas' : 'Todas las mías' }}</button>
-        </div>
+        <app-deslizable>
+          <div class="chips">
+            <button type="button" class="chip" [class.activo]="vista() === 'mias'" (click)="vista.set('mias')">Asignadas a mí</button>
+            <button type="button" class="chip" [class.activo]="vista() === 'creadas'" (click)="vista.set('creadas')">Reportadas / creadas por mí</button>
+            <button type="button" class="chip" [class.activo]="vista() === 'todas'" (click)="vista.set('todas')">{{ gestor() ? 'Todas' : 'Todas las mías' }}</button>
+          </div>
+        </app-deslizable>
         @if (gestor()) {
           <select class="control" [ngModel]="filtroPersona()" (ngModelChange)="filtroPersona.set($event)" aria-label="Persona asignada">
             <option value="">Cualquier persona</option>

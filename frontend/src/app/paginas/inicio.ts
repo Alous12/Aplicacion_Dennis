@@ -96,7 +96,13 @@ import { SemaforoNecesidades } from '../shared/semaforo-necesidades';
         text-decoration: none;
         font-size: 14px;
         font-weight: 600;
-        transition: border-color 0.15s, transform 0.05s;
+        transition: border-color 0.15s, transform 0.15s ease-out, box-shadow 0.15s;
+        @media (hover: hover) and (pointer: fine) {
+          &:not(:active):hover {
+            transform: translateY(-2px);
+            box-shadow: var(--sombra-alta);
+          }
+        }
         &:hover {
           border-color: var(--borde-fuerte);
         }
@@ -144,6 +150,7 @@ import { SemaforoNecesidades } from '../shared/semaforo-necesidades';
         font-weight: 600;
         text-decoration: none;
         white-space: nowrap;
+        padding: 8px 0;
         &:hover {
           text-decoration: underline;
         }

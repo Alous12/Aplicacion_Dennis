@@ -9,6 +9,7 @@ import { NotificacionesService } from '../core/notificaciones.service';
 import { fechaCorta } from '../core/utilidades';
 import { Modal } from '../shared/modal';
 import { NIVELES, nivelNecesidades, SemaforoNecesidades } from '../shared/semaforo-necesidades';
+import { Deslizable } from '../shared/deslizable';
 
 const PRIORIDADES: Record<string, { etiqueta: string; color: string }> = {
   alta: { etiqueta: 'Urgente', color: 'rojo' },
@@ -30,7 +31,7 @@ interface Borrador {
  */
 @Component({
   selector: 'app-necesidades',
-  imports: [FormsModule, Modal, SemaforoNecesidades],
+  imports: [Deslizable, FormsModule, Modal, SemaforoNecesidades],
   host: { style: '--modulo: var(--c-ministerios)' },
   template: `
     <div class="pagina">
@@ -70,11 +71,13 @@ interface Borrador {
               <option [value]="m.id">{{ m['nombre'] }}</option>
             }
           </select>
-          <div class="chips">
-            <button type="button" class="chip" [class.activo]="vista() === 'pendiente'" (click)="vista.set('pendiente')">Pendientes</button>
-            <button type="button" class="chip" [class.activo]="vista() === 'resuelta'" (click)="vista.set('resuelta')">Resueltas</button>
-            <button type="button" class="chip" [class.activo]="vista() === 'todas'" (click)="vista.set('todas')">Todas</button>
-          </div>
+          <app-deslizable>
+            <div class="chips">
+              <button type="button" class="chip" [class.activo]="vista() === 'pendiente'" (click)="vista.set('pendiente')">Pendientes</button>
+              <button type="button" class="chip" [class.activo]="vista() === 'resuelta'" (click)="vista.set('resuelta')">Resueltas</button>
+              <button type="button" class="chip" [class.activo]="vista() === 'todas'" (click)="vista.set('todas')">Todas</button>
+            </div>
+          </app-deslizable>
         </div>
 
         <div class="lista">

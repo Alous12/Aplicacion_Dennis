@@ -292,13 +292,13 @@ a {
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.05s;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.12s ease-out, box-shadow 0.15s;
 
   &:hover {
     background: var(--superficie-3);
   }
   &:active {
-    transform: scale(0.98);
+    transform: scale(0.96);
   }
   &:disabled {
     cursor: not-allowed;
@@ -344,6 +344,12 @@ a {
   }
 }
 
+@media (max-width: 599px) {
+  .btn-texto {
+    white-space: normal;
+    max-width: 100%;
+  }
+}
 .btn-texto {
   border-color: transparent;
   background: transparent;
@@ -433,6 +439,9 @@ a {
   gap: 12px;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   margin-bottom: 20px;
+  @media (max-width: 599px) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  }
 }
 
 /* Sin borde de color: positivo y negativo solo cambian el valor */
@@ -444,6 +453,11 @@ a {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  /* El monto se achica según el ancho de su tarjeta para que nunca se salga */
+  container-type: inline-size;
+  @media (max-width: 599px) {
+    padding: 14px;
+  }
   .etiqueta {
     font-size: 13px;
     color: var(--texto-2);
@@ -451,9 +465,10 @@ a {
   }
   .valor {
     font-family: var(--fuente-titulo);
-    font-size: 24px;
+    font-size: clamp(13px, 13.5cqi, 24px);
     line-height: 1.15;
     font-weight: 800;
+    overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
   }
   &.positivo .valor { color: var(--exito); }
@@ -614,6 +629,37 @@ input[type='radio'] {
     width: auto;
     min-width: 140px;
   }
+  /* Teléfono: dos columnas parejas; el buscador y las filas deslizables ocupan todo el ancho */
+  @media (max-width: 599px) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    > * {
+      min-width: 0;
+    }
+    > select,
+    > input {
+      width: 100%;
+      min-width: 0;
+      text-overflow: ellipsis;
+    }
+    > .buscador,
+    > app-deslizable,
+    > .insignia,
+    > .segmentado,
+    > select:first-child,
+    > app-deslizable + select:last-child,
+    > .segmentado + select:last-child,
+    > select:nth-child(even):last-child,
+    > select:nth-child(even):has(+ input[type='date']) {
+      grid-column: 1 / -1;
+    }
+    > input[aria-label='Desde'] {
+      grid-column: 1;
+    }
+    input[type='date'] {
+      padding-inline: 10px;
+    }
+  }
 }
 
 .chips {
@@ -626,6 +672,29 @@ input[type='radio'] {
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+/* Fila dentro de <app-deslizable>: barra fina visible con mouse y bordes difuminados cuando hay más */
+.fila-deslizable {
+  scroll-padding-inline: 48px;
+  overscroll-behavior-x: contain;
+  @media (hover: hover) and (pointer: fine) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--borde-fuerte) transparent;
+    &::-webkit-scrollbar {
+      display: block;
+      height: 6px;
+    }
+  }
+}
+.hay-antes > .fila-deslizable {
+  mask-image: linear-gradient(to right, transparent 20px, #000 64px);
+}
+.hay-despues > .fila-deslizable {
+  mask-image: linear-gradient(to left, transparent 20px, #000 64px);
+}
+.hay-antes.hay-despues > .fila-deslizable {
+  mask-image: linear-gradient(to right, transparent 20px, #000 64px, #000 calc(100% - 64px), transparent calc(100% - 20px));
 }
 
 .chip {
@@ -643,7 +712,10 @@ input[type='radio'] {
   font-weight: 500;
   color: var(--texto);
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.12s ease-out;
+  &:active {
+    transform: scale(0.96);
+  }
   &:hover {
     background: var(--superficie-3);
   }
@@ -717,6 +789,8 @@ input[type='radio'] {
   box-shadow: var(--sombra);
   overflow: hidden;
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--borde-fuerte) transparent;
 }
 
 .tabla {
@@ -753,10 +827,14 @@ input[type='radio'] {
     border-bottom: 0;
   }
   tbody tr {
+    background: var(--superficie);
     transition: background 0.1s;
   }
   tbody tr:hover {
-    background: color-mix(in srgb, var(--superficie-2) 60%, transparent);
+    background: color-mix(in srgb, var(--superficie-2) 60%, var(--superficie));
+  }
+  td.principal {
+    min-width: 120px;
   }
   .num {
     text-align: right;
@@ -767,6 +845,19 @@ input[type='radio'] {
     text-align: right;
     white-space: nowrap;
     width: 1%;
+  }
+  /* Si la tabla no cabe, los botones de cada fila quedan fijos a la derecha y siempre a la mano */
+  tbody .acciones-celda {
+    position: sticky;
+    right: 0;
+    background: inherit;
+    box-shadow: -10px 0 10px -4px var(--superficie);
+  }
+  @media (min-width: 761px) and (max-width: 1100px) {
+    .acciones-celda:has(.btn:not(.btn-icono, .alternar)) {
+      white-space: normal;
+      min-width: 232px;
+    }
   }
   tfoot td {
     font-weight: 700;
@@ -789,6 +880,7 @@ input[type='radio'] {
     tbody,
     tfoot {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 10px;
     }
     tr {
@@ -812,7 +904,13 @@ input[type='radio'] {
       border-bottom: 1px solid var(--borde);
       text-align: right;
       min-height: 36px;
+      overflow-wrap: anywhere;
+      > * {
+        min-width: 0;
+      }
       &::before {
+        max-width: 55%;
+        overflow-wrap: normal;
         content: attr(data-label);
         font-size: 13px;
         font-weight: 600;
@@ -840,8 +938,11 @@ input[type='radio'] {
     }
     .num {
       text-align: right;
+      white-space: normal;
     }
-    .acciones-celda {
+    tbody .acciones-celda {
+      position: static;
+      box-shadow: none;
       width: auto;
       justify-content: flex-end;
       flex-wrap: wrap;
@@ -876,6 +977,11 @@ input[type='radio'] {
   white-space: nowrap;
   .icono {
     font-size: 15px;
+  }
+  @media (max-width: 599px) {
+    white-space: normal;
+    max-width: 100%;
+    border-radius: 14px;
   }
 
   &.verde { background: var(--i-verde-f); color: var(--i-verde-t); }
@@ -948,7 +1054,76 @@ input[type='radio'] {
   }
 }
 
+/* ───────── Animaciones sutiles ───────── */
+@keyframes asomar {
+  from { opacity: 0; }
+}
+@keyframes surgir {
+  from { opacity: 0; translate: 0 10px; }
+}
+
+/* Al cambiar de página (solo opacidad: un desplazamiento movería los botones flotantes) */
+app-shell .contenido .pagina {
+  animation: asomar 0.22s ease-out;
+}
+/* Filas nuevas de una tabla y contenido de una tarjeta al abrirla */
+.tabla tbody tr {
+  animation: asomar 0.25s ease-out;
+}
+app-tarjeta-desplegable article > :not(.cabecera) {
+  animation: surgir 0.2s ease-out;
+}
+
+/* Las tarjetas aparecen al bajar por la página. Se excluyen las que contienen una ventana emergente,
+   porque la animación la dejaría atrapada debajo de la barra superior. */
+@supports (animation-timeline: view()) {
+  app-shell .contenido :is(.tarjeta, .estadistica, app-tarjeta-desplegable):not(:has(app-modal)) {
+    animation: surgir linear both;
+    animation-timeline: view();
+    animation-range: cover 0% cover 80px;
+  }
+}
+
+/* Al pasar el mouse los botones y accesos se levantan apenas */
+@media (hover: hover) and (pointer: fine) {
+  .btn-primario:not(:disabled, :active):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--primario) 30%, transparent);
+  }
+  .btn-icono .icono {
+    transition: transform 0.15s ease-out;
+  }
+  .btn-icono:hover .icono {
+    transform: scale(1.12);
+  }
+}
+
+/* Onda al presionar (core/onda.ts) */
+.onda {
+  position: fixed;
+  z-index: 60;
+  overflow: hidden;
+  pointer-events: none;
+  span {
+    position: absolute;
+    border-radius: 50%;
+    background: currentColor;
+  }
+}
+
+@media print {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  app-shell .contenido :is(.tarjeta, .estadistica, app-tarjeta-desplegable) {
+    animation: none !important;
+  }
   *,
   *::before,
   *::after {
@@ -1082,6 +1257,7 @@ input[type='radio'] {
     td { display: table-cell !important; height: auto !important; border-bottom: 1px solid #ccc !important; padding: 5px 8px !important; text-align: left; }
     td::before { display: none !important; }
     .num { text-align: right !important; }
+    .acciones-celda { position: static !important; box-shadow: none !important; }
   }
 }
 

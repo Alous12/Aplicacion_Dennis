@@ -206,7 +206,7 @@ interface RegistroAsistencia {
       gap: 16px;
       align-items: start;
       @media (min-width: 1000px) {
-        grid-template-columns: 1fr 340px;
+        grid-template-columns: minmax(0, 1fr) 340px;
       }
     }
     .tarjeta-titulo {
