@@ -89,7 +89,7 @@ const TIPOS: Record<string, { etiqueta: string; color: string }> = {
                     <td data-label="Fecha">{{ fechaCorta(m['fecha']) }}</td>
                     <td data-label="Producto" class="principal">
                       {{ m['articulo'] }}
-                      <div class="texto-2 pequeno detalle">{{ m['notas'] ? m['notas'] + ' · ' : '' }}Registró {{ m['creadoPor'] }}</div>
+                      <div class="texto-2 pequeno detalle">{{ m['notas'] ? m['notas'] + ' · ' : '' }}Registró {{ m['creadoPorNombre'] }}</div>
                     </td>
                     <td data-label="Movimiento"><span class="insignia" [class]="tipo(m).color">{{ tipo(m).etiqueta }}</span></td>
                     <td data-label="Cantidad" class="num">{{ m['cambio'] > 0 ? '+' : '−' }}{{ m['cantidad'] }}</td>
@@ -152,7 +152,7 @@ export class ReportesInventario {
     return this.movimientos().filter(
       (m) =>
         (!p || m['articuloId'] === p) &&
-        (!q || `${m['articulo']} ${m['entrega']} ${m['recibe']} ${m['notas']} ${m['creadoPor']}`.toLowerCase().includes(q)),
+        (!q || `${m['articulo']} ${m['entrega']} ${m['recibe']} ${m['notas']} ${m['creadoPorNombre']}`.toLowerCase().includes(q)),
     );
   });
   readonly filtrados = computed(() => this.delPeriodo().filter((m) => !this.vista() || m['tipo'] === this.vista()));
@@ -206,7 +206,7 @@ export class ReportesInventario {
       ['Fecha', 'Producto', 'Movimiento', 'Cantidad', 'Unidad', 'Precio', 'Total', 'Entregó', 'Recibió', 'Quedó', 'Nota', 'Registró'],
       ...this.filtrados().map((m) => [
         m['fecha'], m['articulo'], this.tipo(m).etiqueta, m['cambio'], m['unidad'], m['precioUnitario'], m['total'],
-        m['entrega'], m['recibe'], m['cantidadDespues'], m['notas'], m['creadoPor'],
+        m['entrega'], m['recibe'], m['cantidadDespues'], m['notas'], m['creadoPorNombre'],
       ]),
     ]);
   }

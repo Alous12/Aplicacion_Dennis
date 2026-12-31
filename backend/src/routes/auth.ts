@@ -131,7 +131,7 @@ auth.post('/google', async (req, res) => {
   try {
     decod = await firebaseAuth.verifyIdToken(idToken);
   } catch {
-    throw new HttpError(401, 'Token de Google inválido');
+    throw new HttpError(401, 'No se pudo ingresar con Google. Inténtalo de nuevo.');
   }
   if (!decod.email || !decod.email_verified) throw new HttpError(401, 'El correo de Google no está verificado');
 

@@ -7,7 +7,7 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import type { Opcion, Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
-import { descargarCSV, fechaCorta, moneda, nombreCompleto, primerDiaMes, sinMeta, ultimoDiaMes } from '../core/utilidades';
+import { descargarCSV, fechaCorta, legible, moneda, nombreCompleto, primerDiaMes, sinMeta, ultimoDiaMes } from '../core/utilidades';
 import type { AccionExtra, Campo, ConfigCrud } from './crud.config';
 import { FormularioCampos } from './formulario-campos';
 import { Modal } from './modal';
@@ -397,7 +397,7 @@ export class CrudPagina {
     switch (campo.tipo) {
       case 'select': {
         const o = this.opcionesDe(campo).find((op) => op.valor === v);
-        return { texto: o?.etiqueta ?? String(v ?? ''), insignia: campo.insignia && !!v, color: o?.color };
+        return { texto: o?.etiqueta ?? legible(v), insignia: campo.insignia && !!v, color: o?.color };
       }
       case 'relacion': {
         const r = this.relaciones()[campo.relacion!]?.find((x) => x.id === v);
@@ -460,7 +460,7 @@ export class CrudPagina {
       let guardado: Registro;
       if (id) {
         const extra = Object.fromEntries(
-          Object.entries(this.borrador).filter(([k]) => !(k in datos) && !['id', 'creadoEn', 'actualizadoEn', 'creadoPor', 'actualizadoPor'].includes(k)),
+          Object.entries(this.borrador).filter(([k]) => !(k in datos) && !['id', 'creadoEn', 'actualizadoEn', 'creadoPor', 'creadoPorNombre', 'actualizadoPor'].includes(k)),
         );
         guardado = await this.api.actualizar(this.config().coleccion, id, { ...extra, ...datos });
       } else {

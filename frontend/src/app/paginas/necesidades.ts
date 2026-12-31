@@ -100,7 +100,7 @@ interface Borrador {
                   <p class="descripcion">{{ n['descripcion'] }}</p>
                 }
                 <p class="pequeno texto-2 meta">
-                  Anotada por {{ n['creadoPor'] || '—' }}{{ n['creadoEn'] ? ' el ' + fechaCorta(n['creadoEn']) : '' }}
+                  Anotada por {{ n['creadoPorNombre'] || '—' }}{{ n['creadoEn'] ? ' el ' + fechaCorta(n['creadoEn']) : '' }}
                   @if (resuelta) {
                     <span> · Resuelta por {{ n['resueltaPor'] || '—' }}{{ n['resueltaEn'] ? ' el ' + fechaCorta(n['resueltaEn']) : '' }}</span>
                   }

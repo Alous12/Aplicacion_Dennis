@@ -3,7 +3,7 @@ import { mensajeError } from '../core/auth.interceptor';
 import { ApiService } from '../core/api.service';
 import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
-import { MESES, moneda } from '../core/utilidades';
+import { legible, MESES, moneda } from '../core/utilidades';
 import { CATEGORIA_EGRESO, PRESUPUESTOS } from '../modulos.config';
 import { CrudPagina } from '../shared/crud-pagina';
 import { mesActual, type ResumenFinanzas } from '../shared/resumen-finanzas';
@@ -118,7 +118,7 @@ export class Presupuesto {
       .map((p) => {
         const planificado = Number(p['montoPlanificado']) || 0;
         const gastado = ejecutado[p.id] ?? 0;
-        const categoria = CATEGORIA_EGRESO.find((o) => o.valor === p['categoria'])?.etiqueta ?? String(p['categoria'] ?? '');
+        const categoria = CATEGORIA_EGRESO.find((o) => o.valor === p['categoria'])?.etiqueta ?? legible(p['categoria']);
         return {
           id: p.id,
           nombre: String(p['concepto'] || categoria),

@@ -311,7 +311,7 @@ export class Servidores {
       // Si ya estaba anotada en ese ministerio (p. ej. como solicitud), se activa en lugar de duplicarla.
       const previo = this.voluntarios().find((v) => v['ministerioId'] === b.ministerioId && v['personaId'] === personaId);
       if (previo) {
-        const { id, creadoEn, actualizadoEn, creadoPor, actualizadoPor, ...resto } = previo;
+        const { id, creadoEn, actualizadoEn, creadoPor, creadoPorNombre, actualizadoPor, ...resto } = previo;
         await this.api.actualizar('voluntarios', id, { ...resto, estado: 'activo', funcion: b.funcion || resto['funcion'] || '' });
       } else {
         await this.api.crear('voluntarios', { ministerioId: b.ministerioId, personaId, estado: 'activo', funcion: b.funcion });

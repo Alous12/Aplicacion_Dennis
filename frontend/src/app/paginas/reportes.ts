@@ -6,7 +6,7 @@ import { ConfigService } from '../core/config.service';
 import { ApiService } from '../core/api.service';
 import type { Opcion, Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
-import { deISO, descargarCSV, fechaCorta, fechaLarga, hoy, MESES, moneda, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
+import { deISO, descargarCSV, fechaCorta, fechaLarga, hoy, legible, MESES, moneda, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
 import { DetalleConteo, type ConteoImpreso } from './detalle-conteo';
 import { CATEGORIA_EGRESO, METODO_PAGO, ORIGEN_INGRESO, textoOrigen, textoTipo } from '../modulos.config';
 import { Deslizable } from '../shared/deslizable';
@@ -33,7 +33,7 @@ function agrupar(lista: Registro[], campo: string, montoCampo: string, etiquetas
   return [...m.entries()].map(([clave, monto]) => ({ clave, etiqueta: etiquetas(clave), monto })).sort((a, b) => b.monto - a.monto);
 }
 
-const etiquetaDe = (lista: Opcion[]) => (v: string) => lista.find((o) => o.valor === v)?.etiqueta ?? v;
+const etiquetaDe = (lista: Opcion[]) => (v: string) => lista.find((o) => o.valor === v)?.etiqueta ?? legible(v);
 
 type Atajo = 'mes' | 'mesAnterior' | 'anio' | 'anioAnterior';
 
@@ -946,7 +946,7 @@ export class Reportes {
   }
 
   nombreOrigen(v: string) {
-    return this.opcionesOrigen().find((o) => o.valor === v)?.etiqueta ?? v;
+    return this.opcionesOrigen().find((o) => o.valor === v)?.etiqueta ?? legible(v);
   }
 
   nombreMetodo(m: string) {

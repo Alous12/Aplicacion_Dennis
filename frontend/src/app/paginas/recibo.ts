@@ -6,7 +6,7 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
-import { fechaLarga, moneda, nombreCompleto } from '../core/utilidades';
+import { fechaLarga, legible, moneda, nombreCompleto } from '../core/utilidades';
 import { METODO_PAGO, textoTipo } from '../modulos.config';
 
 /** Emisión de recibo / constancia imprimible de un ingreso. */
@@ -221,7 +221,7 @@ export class Recibo {
   }
 
   etiqueta(lista: { valor: string; etiqueta: string }[], v: string) {
-    return lista.find((o) => o.valor === v)?.etiqueta ?? v;
+    return lista.find((o) => o.valor === v)?.etiqueta ?? legible(v);
   }
 
   imprimir() {

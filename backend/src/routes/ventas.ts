@@ -3,6 +3,7 @@ import { FieldValue, type DocumentData, type Transaction } from 'firebase-admin/
 import { z } from 'zod';
 import { auditar } from '../lib/auditoria';
 import { crearCrud } from '../lib/crud';
+import { conAutor, conAutores } from '../lib/cuentas';
 import { HttpError } from '../lib/errores';
 import { db } from '../lib/firebase';
 import { contexto, requiere, tieneAlguno } from '../lib/permisos';
@@ -20,7 +21,7 @@ const ventas = db.collection('ventas');
 const pedidos = db.collection('pedidos');
 
 const texto = (max = 200) => z.string().trim().max(max).optional().default('');
-const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida (AAAA-MM-DD)');
+const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida');
 const cantidad = z.coerce.number().int().min(1, 'Mínimo 1').max(100_000);
 const metodoPago = z.enum(['qr', 'efectivo']);
 const redondear = (n: number) => Math.round(n * 100) / 100;
@@ -130,7 +131,7 @@ async function registrarVentas(tx: Transaction, req: Request, items: ItemVenta[]
       creadoPor: req.usuario!.email,
     };
     tx.set(ref, { ...datos, creadoEn: FieldValue.serverTimestamp(), actualizadoEn: FieldValue.serverTimestamp() });
-    creadas.push({ id: ref.id, ...datos, creadoEn: ahora(), actualizadoEn: ahora() });
+    creadas.push({ id: ref.id, ...datos, creadoPorNombre: req.usuario!.nombre, creadoEn: ahora(), actualizadoEn: ahora() });
   }
   for (const [id, cant] of porProducto) {
     tx.update(productos.doc(id), { vendidos: FieldValue.increment(cant), montoVendido: FieldValue.increment(montoPorProducto.get(id)!) });
@@ -185,7 +186,7 @@ ventasRouter.put('/ventas/:id', requiere('ventas'), async (req, res) => {
     const { creadoEn, actualizadoEn: _a, ...resto } = v;
     return { id: ref.id, ...resto, ...datos, creadoEn: creadoEn?.toDate?.()?.toISOString() ?? null, actualizadoEn: ahora() };
   });
-  res.json(resultado);
+  res.json(await conAutor(resultado));
 });
 
 ventasRouter.delete('/ventas/:id', requiere('ventas'), async (req, res) => {
@@ -265,7 +266,7 @@ ventasRouter.get('/pedidos', async (req, res) => {
   const snap = (await veTodo(req)) ? await pedidos.get() : await pedidos.where('creadoPor', '==', req.usuario!.email).get();
   const items = snap.docs.map((d) => pedidoAObjeto(d.id, d.data()) as ReturnType<typeof pedidoAObjeto> & { fechaEntrega?: string });
   items.sort((a, b) => String(a.fechaEntrega || '9999').localeCompare(String(b.fechaEntrega || '9999')) || String(b.creadoEn).localeCompare(String(a.creadoEn)));
-  res.json(items);
+  res.json(await conAutores(items));
 });
 
 ventasRouter.post('/pedidos', async (req, res) => {
@@ -280,7 +281,7 @@ ventasRouter.post('/pedidos', async (req, res) => {
     creadoEn: FieldValue.serverTimestamp(),
     actualizadoEn: FieldValue.serverTimestamp(),
   });
-  res.status(201).json(pedidoAObjeto(ref.id, (await ref.get()).data()!));
+  res.status(201).json(await conAutor(pedidoAObjeto(ref.id, (await ref.get()).data()!)));
 });
 
 ventasRouter.put('/pedidos/:id', async (req, res) => {
@@ -289,7 +290,7 @@ ventasRouter.put('/pedidos/:id', async (req, res) => {
   // Un pedido ya cobrado conserva sus productos y montos (ya se registraron como ventas).
   const calculado = p.pagado ? { items: p.items, total: p.total } : await itemsConPrecio(datos.items);
   await ref.update({ ...datos, ...calculado, actualizadoPor: req.usuario!.email, actualizadoEn: FieldValue.serverTimestamp() });
-  res.json(pedidoAObjeto(ref.id, (await ref.get()).data()!));
+  res.json(await conAutor(pedidoAObjeto(ref.id, (await ref.get()).data()!)));
 });
 
 ventasRouter.patch('/pedidos/:id/estado', async (req, res) => {
@@ -297,7 +298,7 @@ ventasRouter.patch('/pedidos/:id/estado', async (req, res) => {
   const { ref, p } = await pedidoGestionable(req, String(req.params.id));
   if (estado === 'cancelado' && p.pagado) throw new HttpError(400, 'El pedido ya fue cobrado; para anularlo elimina sus ventas en el cuadre');
   await ref.update({ estado, actualizadoPor: req.usuario!.email, actualizadoEn: FieldValue.serverTimestamp() });
-  res.json(pedidoAObjeto(ref.id, (await ref.get()).data()!));
+  res.json(await conAutor(pedidoAObjeto(ref.id, (await ref.get()).data()!)));
 });
 
 /** Cobrar el pedido: se registran sus ventas (con el precio del pedido) y queda como pagado. */

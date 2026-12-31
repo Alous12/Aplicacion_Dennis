@@ -1,6 +1,6 @@
 import type { Opcion, Registro } from './core/modelos';
 import type { Acceso } from './core/permisos';
-import { deISO, hoy, moneda } from './core/utilidades';
+import { deISO, hoy, legible, moneda } from './core/utilidades';
 import { opciones, type Campo, type ConfigCrud } from './shared/crud.config';
 
 /** Permisos: deben coincidir con backend/src/routes/modulos.ts ('todos' o el permiso de la categoría). */
@@ -72,7 +72,7 @@ export const ORIGEN_INGRESO = opciones({ culto: 'Culto', online: 'Online', celul
 export function textoTipo(r: Registro, personalizados: Registro[] = []): string {
   const t = String(r['tipo'] ?? '');
   if (t === 'otro') return String(r['tipoDetalle'] || 'Otro');
-  return TIPO_INGRESO.find((x) => x.valor === t)?.etiqueta ?? String(personalizados.find((p) => p.id === t)?.['nombre'] ?? t);
+  return TIPO_INGRESO.find((x) => x.valor === t)?.etiqueta ?? String(personalizados.find((p) => p.id === t)?.['nombre'] ?? legible(t));
 }
 
 /** Campos "Tipo" + "Escribe el tipo" de los ingresos (lista editable en la pestaña "Tipos"). */
@@ -102,7 +102,7 @@ const CAMPOS_TIPO_INGRESO: Campo[] = [
 export function textoOrigen(r: Registro, personalizados: Registro[] = []): string {
   const o = String(r['origen'] ?? '');
   if (o === 'otro') return String(r['origenDetalle'] || 'Otro');
-  return ORIGEN_INGRESO.find((x) => x.valor === o)?.etiqueta ?? String(personalizados.find((p) => p.id === o)?.['nombre'] ?? o);
+  return ORIGEN_INGRESO.find((x) => x.valor === o)?.etiqueta ?? String(personalizados.find((p) => p.id === o)?.['nombre'] ?? legible(o));
 }
 const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 

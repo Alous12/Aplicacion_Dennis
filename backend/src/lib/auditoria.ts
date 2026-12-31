@@ -5,7 +5,8 @@ import { db } from './firebase';
 /**
  * Registro de actividad sensible (quién hizo qué y cuándo): cambios de permisos, cuentas,
  * eliminaciones e intentos de ingreso bloqueados. Lo consulta solo el administrador.
- * Los registros eliminados guardan una copia de los datos para poder recuperarlos.
+ * Los registros eliminados guardan una copia de los datos para poder recuperarlos; esa copia
+ * no sale del servidor (lo que ve el administrador lo arma lib/actividad.ts).
  */
 export async function auditar(
   req: Request | null,

@@ -9,12 +9,8 @@ import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { aISO, comprimirImagen, descargarCSV, fechaCorta, fechaLarga, hoy, moneda, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
 import { Modal } from '../shared/modal';
+import { QrPago, type ConfigVentas } from '../shared/qr-pago';
 import { Deslizable } from '../shared/deslizable';
-
-interface ConfigVentas {
-  qrImagen: string;
-  qrDescripcion: string;
-}
 
 interface Calculo {
   costoTotal: number;
@@ -28,7 +24,7 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
 
 @Component({
   selector: 'app-ventas',
-  imports: [Deslizable, FormsModule, Modal, RouterLink],
+  imports: [Deslizable, FormsModule, Modal, QrPago, RouterLink],
   host: { style: '--modulo: var(--c-ventas)' },
   template: `
     <div class="pagina">
@@ -124,19 +120,7 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
             </div>
 
             @if (venta.metodoPago === 'qr') {
-              <div class="completo qr-caja">
-                @if (config().qrImagen) {
-                  <button type="button" class="qr-boton" (click)="qrGrande.set(true)" aria-label="Ampliar QR">
-                    <img [src]="config().qrImagen" alt="Código QR para pagar" />
-                  </button>
-                  <p class="pequeno texto-2">Toca el QR para ampliarlo y mostrarlo al comprador.</p>
-                  @if (config().qrDescripcion) {
-                    <p class="pequeno negrita">{{ config().qrDescripcion }}</p>
-                  }
-                } @else {
-                  <p class="texto-2">Aún no se ha subido la imagen del QR.{{ auth.puede('ventas') ? ' Usa “Configurar QR”.' : ' Pide a quien administra las ventas que la suba.' }}</p>
-                }
-              </div>
+              <app-qr-pago class="completo" [config]="config()" [total]="totalVenta()" />
               <div class="campo completo">
                 <label for="ref">N.º de transacción / referencia (opcional)</label>
                 <input id="ref" name="referencia" [(ngModel)]="venta.referencia" />
@@ -314,7 +298,7 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
               <div class="tarjeta mt">
                 <div class="tarjeta-titulo"><span class="icono">badge</span> Por persona que registró</div>
                 <ul class="lista-simple">
-                  @for (v of porVendedor(); track v.vendedor) {
+                  @for (v of porVendedor(); track v.clave) {
                     <li>
                       <span>
                         <strong>{{ v.vendedor }}</strong><br />
@@ -330,18 +314,6 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
         </section>
       </div>
     </div>
-
-    <!-- QR ampliado para mostrar al comprador -->
-    @if (qrGrande()) {
-      <div class="qr-pantalla" (click)="qrGrande.set(false)">
-        <img [src]="config().qrImagen" alt="Código QR para pagar" />
-        <strong>{{ moneda(totalVenta()) }}</strong>
-        @if (config().qrDescripcion) {
-          <span>{{ config().qrDescripcion }}</span>
-        }
-        <small>Toca para cerrar</small>
-      </div>
-    }
 
     <!-- Registro inicial de productos -->
     <app-modal [abierto]="modalStock()" titulo="Registro inicial de productos" (cerrar)="modalStock.set(false)">
@@ -483,12 +455,6 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
         margin: 6px 0 0;
       }
     }
-    .qr-boton {
-      border: 0;
-      padding: 0;
-      background: none;
-      cursor: zoom-in;
-    }
     .cambio {
       display: flex;
       align-items: center;
@@ -616,30 +582,6 @@ type Rango = 'hoy' | 'semana' | 'mes' | 'personalizado';
       width: 96px;
       text-align: right;
     }
-    .qr-pantalla {
-      position: fixed;
-      inset: 0;
-      z-index: 60;
-      background: #fff;
-      color: #1E1730;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      padding: 24px;
-      text-align: center;
-      img {
-        width: min(88vw, 70vh);
-        height: auto;
-      }
-      strong {
-        font-size: 2rem;
-      }
-      small {
-        color: #5E5672;
-      }
-    }
   `,
 })
 export class Ventas {
@@ -659,7 +601,6 @@ export class Ventas {
   readonly productos = signal<Registro[]>([]);
   readonly cargando = signal(true);
   readonly guardando = signal(false);
-  readonly qrGrande = signal(false);
   readonly modalQR = signal(false);
   readonly rango = signal<Rango>('hoy');
   readonly filtroMetodo = signal('');
@@ -723,10 +664,10 @@ export class Ventas {
   });
   /** Cuadre de caja: lo vendido por cada persona (separando el efectivo que debe entregar). */
   readonly porVendedor = computed(() => {
-    const m = new Map<string, { vendedor: string; ventas: number; efectivo: number; qr: number; total: number }>();
+    const m = new Map<string, { clave: string; vendedor: string; ventas: number; efectivo: number; qr: number; total: number }>();
     for (const v of this.filtradas()) {
       const k = String(v['creadoPor'] ?? '—');
-      const a = m.get(k) ?? { vendedor: k, ventas: 0, efectivo: 0, qr: 0, total: 0 };
+      const a = m.get(k) ?? { clave: k, vendedor: String(v['creadoPorNombre'] || k), ventas: 0, efectivo: 0, qr: 0, total: 0 };
       const t = Number(v['total']) || 0;
       a.ventas += 1;
       a.total += t;
@@ -912,7 +853,7 @@ export class Ventas {
         v['metodoPago'] === 'qr' ? 'QR' : 'Efectivo',
         v['referencia'] ?? '',
         v['comprador'] ?? '',
-        v['creadoPor'] ?? '',
+        v['creadoPorNombre'] ?? '',
       ]),
       [],
       ['', '', '', 'Total QR', this.totales().qr],

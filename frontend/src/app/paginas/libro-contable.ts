@@ -6,7 +6,7 @@ import { ConfigService } from '../core/config.service';
 import { ApiService } from '../core/api.service';
 import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
-import { aISO, deISO, descargarCSV, fechaCorta, fechaLarga, moneda, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
+import { aISO, deISO, descargarCSV, fechaCorta, fechaLarga, legible, moneda, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
 import { CATEGORIA_EGRESO, textoTipo } from '../modulos.config';
 
 interface Movimiento {
@@ -120,7 +120,7 @@ export class LibroContable {
 
   readonly movimientos = computed<Movimiento[]>(() => {
     const d = this.datos();
-    const etiqueta = (lista: { valor: string; etiqueta: string }[], v: string) => lista.find((o) => o.valor === v)?.etiqueta ?? v;
+    const etiqueta = (lista: { valor: string; etiqueta: string }[], v: string) => lista.find((o) => o.valor === v)?.etiqueta ?? legible(v);
     const filas: Omit<Movimiento, 'saldo'>[] = [
       ...d.ingresos.map((r) => ({
         id: 'i' + r.id,

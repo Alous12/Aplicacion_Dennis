@@ -3,6 +3,7 @@ import { Router, type Request } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { auditar } from '../lib/auditoria';
+import { olvidarNombres } from '../lib/cuentas';
 import { HttpError } from '../lib/errores';
 import { db } from '../lib/firebase';
 import { categorias, contexto, PERMISOS, requiere, requiereAdmin } from '../lib/permisos';
@@ -105,6 +106,7 @@ usuariosRouter.post('/', async (req, res) => {
   } catch {
     throw new HttpError(409, 'Ya existe una cuenta con ese correo');
   }
+  olvidarNombres();
   await auditar(req, 'crear_usuario', { coleccion: 'usuarios', docId: id, descripcion: datos.permisos.length ? `Permisos: ${datos.permisos.join(', ')}` : '' });
   res.status(201).json({
     id,
@@ -133,6 +135,7 @@ usuariosRouter.patch('/:id', async (req, res) => {
   await validarReferencias(cambios);
   const datos = Object.fromEntries(Object.entries(cambios).filter(([, v]) => v !== undefined));
   await ref.update(datos);
+  olvidarNombres();
   if (cambios.estado) await auditar(req, 'estado_usuario', { coleccion: 'usuarios', docId: ref.id, descripcion: `Estado: ${cambios.estado}` });
   res.json({ id: ref.id, ...datos });
 });
@@ -167,6 +170,7 @@ usuariosRouter.delete('/:id', async (req, res) => {
   const ref = await usuarioModificable(req, String(req.params.id));
   const previo = (await ref.get()).data();
   await ref.delete();
+  olvidarNombres();
   await auditar(req, 'eliminar', { coleccion: 'usuarios', docId: ref.id, datos: previo });
   res.status(204).end();
 });

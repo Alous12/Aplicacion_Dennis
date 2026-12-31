@@ -8,6 +8,7 @@ import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { descargarCSV, fechaCorta, hoy, moneda } from '../core/utilidades';
 import { Modal } from '../shared/modal';
+import { QrPago, type ConfigVentas } from '../shared/qr-pago';
 import { Deslizable } from '../shared/deslizable';
 
 interface ItemPedido {
@@ -28,7 +29,7 @@ const ESTADOS: Record<string, { etiqueta: string; color: string }> = {
 /** Pedidos anticipados para kermés: se anotan antes del evento y al cobrarlos pasan a ser ventas. */
 @Component({
   selector: 'app-pedidos',
-  imports: [Deslizable, FormsModule, Modal, RouterLink],
+  imports: [Deslizable, FormsModule, Modal, QrPago, RouterLink],
   host: { style: '--modulo: var(--c-ventas)' },
   template: `
     <div class="pagina">
@@ -109,7 +110,7 @@ const ESTADOS: Record<string, { etiqueta: string; color: string }> = {
                 @if (p['fechaEntrega']) {
                   Entrega: <strong>{{ fechaCorta(p['fechaEntrega']) }}</strong> ·
                 }
-                Anotado por {{ p['creadoPor'] }}
+                Anotado por {{ p['creadoPorNombre'] }}
                 @if (p['notas']) {
                   <br />{{ p['notas'] }}
                 }
@@ -195,6 +196,7 @@ const ESTADOS: Record<string, { etiqueta: string; color: string }> = {
             </div>
           </div>
           @if (cobro.metodoPago === 'qr') {
+            <app-qr-pago class="completo" [config]="qr()" [total]="p['total']" />
             <div class="campo">
               <label for="c-ref">N.º de transacción (opcional)</label>
               <input id="c-ref" [(ngModel)]="cobro.referencia" />
@@ -297,6 +299,8 @@ export class Pedidos {
   readonly guardando = signal(false);
   readonly modal = signal(false);
   readonly cobrando = signal<Registro | null>(null);
+  /** QR de cobro (se sube en Ventas); null hasta que se carga. */
+  readonly qr = signal<ConfigVentas | null>(null);
   readonly busqueda = signal('');
   readonly filtro = signal('activos');
   readonly cantidades = signal<Record<string, number>>({});
@@ -451,6 +455,15 @@ export class Pedidos {
   abrirCobro(p: Registro) {
     this.cobro = { metodoPago: 'efectivo', referencia: '', fecha: hoy() };
     this.cobrando.set(p);
+    if (!this.qr()) this.cargarQR();
+  }
+
+  private async cargarQR() {
+    try {
+      this.qr.set(await this.api.get<ConfigVentas>('configuracion/ventas'));
+    } catch (e) {
+      this.notif.error(mensajeError(e));
+    }
   }
 
   async cobrar() {

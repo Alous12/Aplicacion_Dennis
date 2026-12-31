@@ -32,17 +32,22 @@ app.use((_req, res, next) => {
 });
 
 const api = Router();
-// Diagnóstico: abre /api/salud en el navegador para saber si la configuración del servidor está bien.
+// Diagnóstico: /api/salud dice si el servidor está bien. El motivo de un fallo solo queda en los registros del
+// servidor (Netlify → Functions → api), porque estas rutas las puede abrir cualquiera.
 api.get('/salud', (_req, res) => {
   if (errorConfiguracion) {
-    res.status(500).json({ ok: false, problema: errorConfiguracion });
+    console.error('[configuración]', errorConfiguracion);
+    res.status(500).json({ ok: false });
     return;
   }
   res.json({ ok: true });
 });
-// Si la configuración está mal, todas las rutas explican el problema en vez de fallar sin mensaje.
+// Si la configuración está mal, todas las rutas avisan sin revelar detalles del servidor.
 api.use((_req, _res, next) => {
-  if (errorConfiguracion) throw new HttpError(500, `Configuración del servidor incompleta: ${errorConfiguracion}`);
+  if (errorConfiguracion) {
+    console.error('[configuración]', errorConfiguracion);
+    throw new HttpError(500, 'El sistema no está disponible por ahora. Avisa al administrador.');
+  }
   next();
 });
 api.use('/auth', auth);

@@ -119,7 +119,7 @@ interface UsuarioApp {
                     }
                   </td>
                   <td data-label="Estado">
-                    <span class="insignia" [class]="u.estado === 'activo' ? 'verde' : u.estado === 'pendiente' ? 'ambar' : 'rojo'">{{ u.estado }}</span>
+                    <span class="insignia" [class]="u.estado === 'activo' ? 'verde' : u.estado === 'pendiente' ? 'ambar' : 'rojo'">{{ u.estado === 'activo' ? 'Activo' : u.estado === 'pendiente' ? 'Pendiente' : 'Desactivado' }}</span>
                   </td>
                   <td data-label="Último acceso">{{ u.ultimoAcceso ? fecha(u.ultimoAcceso) : 'Nunca' }}</td>
                   <td class="acciones-celda">

@@ -1,5 +1,8 @@
 import { environment } from '../../environments/environment';
 
+/** Error cuyo texto está escrito para mostrarse a la persona. */
+export class MensajeUsuario extends Error {}
+
 const formatoMoneda = new Intl.NumberFormat(environment.moneda.locale, {
   style: 'currency',
   currency: environment.moneda.codigo,
@@ -8,6 +11,12 @@ const formatoMoneda = new Intl.NumberFormat(environment.moneda.locale, {
 
 export function moneda(valor: unknown): string {
   return formatoMoneda.format(Number(valor) || 0);
+}
+
+/** Evita mostrar un código interno cuando lo relacionado (tipo, origen…) ya fue eliminado. */
+export function legible(valor: unknown): string {
+  const t = String(valor ?? '');
+  return /^[A-Za-z0-9]{20}$/.test(t) ? 'Ya no existe' : t;
 }
 
 /** Fecha local de hoy en formato AAAA-MM-DD. */
@@ -87,7 +96,7 @@ export function nombreCompleto(p?: Record<string, any> | null): string {
 
 /** Quita los metadatos de un registro antes de enviarlo con PUT. */
 export function sinMeta(r: Record<string, any>): Record<string, any> {
-  const { id, creadoEn, actualizadoEn, creadoPor, actualizadoPor, ...resto } = r;
+  const { id, creadoEn, actualizadoEn, creadoPor, creadoPorNombre, actualizadoPor, ...resto } = r;
   return resto;
 }
 
@@ -111,10 +120,10 @@ export function descargarCSV(nombreArchivo: string, filas: (string | number)[][]
 export function comprimirImagen(archivo: File, ladoMax = 800, calidad = 0.85, transparente = false): Promise<string> {
   return new Promise((resolve, reject) => {
     const lector = new FileReader();
-    lector.onerror = () => reject(new Error('No se pudo leer la imagen'));
+    lector.onerror = () => reject(new MensajeUsuario('No se pudo leer la imagen'));
     lector.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error('Archivo de imagen no válido'));
+      img.onerror = () => reject(new MensajeUsuario('Archivo de imagen no válido'));
       img.onload = () => {
         const escala = Math.min(1, ladoMax / Math.max(img.width, img.height));
         const canvas = document.createElement('canvas');

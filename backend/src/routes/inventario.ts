@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { auditar } from '../lib/auditoria';
+import { conAutores } from '../lib/cuentas';
 import { aObjeto } from '../lib/crud';
 import { HttpError } from '../lib/errores';
 import { db } from '../lib/firebase';
@@ -24,7 +25,7 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const redondear = (n: number) => Math.round(n * 100) / 100;
 
 const base = {
-  fecha: z.string().regex(FECHA, 'Fecha inválida (AAAA-MM-DD)'),
+  fecha: z.string().regex(FECHA, 'Fecha inválida'),
   notas: z.string().trim().max(500).optional().default(''),
 };
 // Mínimo 0,01: las cantidades se guardan con dos decimales (p. ej. 2,5 kg).
@@ -108,7 +109,7 @@ inventarioRouter.get('/movimientos-inventario', requiere('recursos'), async (req
   if (typeof hasta === 'string' && FECHA.test(hasta)) consulta = consulta.where('fecha', '<=', hasta);
   const lista = (await consulta.get()).docs.map((d) => ({ fecha: String(d.data().fecha), ...aObjeto(d.id, d.data()) }));
   lista.sort((a, b) => b.fecha.localeCompare(a.fecha) || String(b.creadoEn).localeCompare(String(a.creadoEn)));
-  res.json(lista);
+  res.json(await conAutores(lista));
 });
 
 /** Anula un movimiento registrado por error y devuelve la cantidad al inventario. */

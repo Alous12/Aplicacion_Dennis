@@ -2,12 +2,25 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { mensajeError } from '../core/auth.interceptor';
 import { ApiService } from '../core/api.service';
-import type { Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { descargarCSV } from '../core/utilidades';
 
+/** Lo que envía el servidor: ya traducido, sin códigos ni datos internos (ver backend/src/lib/actividad.ts). */
+interface ActividadVisible {
+  id: string;
+  fecha: string | null;
+  accion: string;
+  usuario: string;
+  correo: string;
+  donde: string;
+  resumen: string;
+  detalles: { etiqueta: string; valor: string }[];
+}
+
 const ACCIONES: Record<string, { etiqueta: string; color: string }> = {
   eliminar: { etiqueta: 'Eliminó un registro', color: 'rojo' },
+  'confirmar-conteo': { etiqueta: 'Confirmó un conteo', color: 'verde' },
+  'reabrir-conteo': { etiqueta: 'Reabrió un conteo', color: 'ambar' },
   permisos_usuario: { etiqueta: 'Cambió permisos', color: 'morado' },
   crear_usuario: { etiqueta: 'Creó una cuenta', color: 'azul' },
   estado_usuario: { etiqueta: 'Cambió estado de cuenta', color: 'ambar' },
@@ -15,25 +28,6 @@ const ACCIONES: Record<string, { etiqueta: string; color: string }> = {
   cambiar_password: { etiqueta: 'Cambió su contraseña', color: 'gris' },
   cerrar_sesiones: { etiqueta: 'Cerró sus sesiones', color: 'gris' },
   cuenta_bloqueada: { etiqueta: 'Cuenta bloqueada (intentos fallidos)', color: 'rojo' },
-};
-
-const COLECCIONES: Record<string, string> = {
-  usuarios: 'Usuarios',
-  personas: 'Personas',
-  celulas: 'Iglesias en el hogar',
-  ingresos: 'Ingresos',
-  egresos: 'Pagos',
-  ventas: 'Ventas',
-  pedidos: 'Pedidos',
-  productos: 'Productos',
-  presupuestos: 'Presupuesto',
-  pagosRecurrentes: 'Pagos recurrentes',
-  tareas: 'Tareas',
-  proveedores: 'Proveedores',
-  origenesIngreso: 'Orígenes de ingreso',
-  tiposIngreso: 'Tipos de ingreso',
-  necesidades: 'Necesidades',
-  movimientosInventario: 'Movimientos de inventario',
 };
 
 /** Registro de actividad sensible (solo administrador): quién eliminó o cambió qué y cuándo. */
@@ -46,7 +40,7 @@ const COLECCIONES: Record<string, string> = {
       <div class="pagina-encabezado">
         <div>
           <h1><span class="icono">history</span>Registro de actividad</h1>
-          <p>Eliminaciones, cambios de permisos y cuentas, y bloqueos por contraseñas incorrectas. Los registros eliminados guardan una copia de sus datos.</p>
+          <p>Quién eliminó o cambió algo importante, y cuándo: registros eliminados, conteos confirmados, permisos y cuentas.</p>
         </div>
         <div class="acciones">
           <button class="btn" type="button" (click)="exportar()" [disabled]="!filtrados().length"><span class="icono">download</span> CSV</button>
@@ -80,16 +74,20 @@ const COLECCIONES: Record<string, string> = {
             <tbody>
               @for (a of filtrados(); track a.id) {
                 <tr>
-                  <td data-label="Fecha">{{ fechaHora(a['fecha']) }}</td>
-                  <td class="principal" data-label="Usuario">{{ a['usuario'] }}</td>
-                  <td data-label="Acción"><span class="insignia" [class]="accion(a['accion']).color">{{ accion(a['accion']).etiqueta }}</span></td>
-                  <td data-label="Dónde">{{ coleccion(a['coleccion']) }}</td>
-                  <td data-label="Detalle">
-                    {{ a['descripcion'] || resumen(a) }}
-                    @if (a['datos']) {
+                  <td data-label="Fecha">{{ fechaHora(a.fecha) }}</td>
+                  <td class="principal" data-label="Usuario" [title]="a.correo">{{ a.usuario }}</td>
+                  <td data-label="Acción"><span class="insignia" [class]="accion(a.accion).color">{{ accion(a.accion).etiqueta }}</span></td>
+                  <td data-label="Dónde">{{ a.donde }}</td>
+                  <td class="detalle" data-label="Detalle">
+                    {{ a.resumen }}
+                    @if (a.detalles.length) {
                       <details>
-                        <summary class="pequeno">Ver datos</summary>
-                        <pre>{{ json(a['datos']) }}</pre>
+                        <summary>Ver detalle</summary>
+                        <dl>
+                          @for (d of a.detalles; track d.etiqueta) {
+                            <div><dt>{{ d.etiqueta }}</dt><dd>{{ d.valor }}</dd></div>
+                          }
+                        </dl>
                       </details>
                     }
                   </td>
@@ -102,16 +100,38 @@ const COLECCIONES: Record<string, string> = {
     </div>
   `,
   styles: `
-    pre {
-      max-width: 420px;
-      max-height: 240px;
-      overflow: auto;
-      font-size: 0.75rem;
+    .detalle { min-width: 260px; }
+    summary {
+      width: fit-content;
+      padding: 6px 0;
+      color: var(--primario);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    dl {
+      max-width: 460px;
+      margin: 4px 0;
+      padding: 4px 12px;
       background: var(--superficie-2);
       border: 1px solid var(--borde);
-      border-radius: 8px;
-      padding: 8px;
-      white-space: pre-wrap;
+      border-radius: 10px;
+      text-align: left;
+    }
+    dl div {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      gap: 10px;
+      padding: 7px 0;
+      font-size: 0.85rem;
+    }
+    dl div + div { border-top: 1px solid var(--borde); }
+    dt { color: var(--texto-2); }
+    dd { margin: 0; font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
+    @media (max-width: 760px) {
+      td.detalle { display: block; min-width: 0; text-align: left; }
+      td.detalle::before { display: block; margin-bottom: 4px; }
+      dl { max-width: none; }
     }
   `,
 })
@@ -120,7 +140,7 @@ export class Actividad {
   private notif = inject(NotificacionesService);
   readonly acciones = Object.entries(ACCIONES).map(([valor, a]) => ({ valor, etiqueta: a.etiqueta }));
 
-  readonly registros = signal<Registro[]>([]);
+  readonly registros = signal<ActividadVisible[]>([]);
   readonly cargando = signal(true);
   readonly busqueda = signal('');
   readonly filtroAccion = signal('');
@@ -129,8 +149,8 @@ export class Actividad {
     const q = this.busqueda().trim().toLowerCase();
     return this.registros().filter(
       (a) =>
-        (!this.filtroAccion() || a['accion'] === this.filtroAccion()) &&
-        (!q || `${a['usuario']} ${a['descripcion']} ${a['docId']} ${this.resumen(a)}`.toLowerCase().includes(q)),
+        (!this.filtroAccion() || a.accion === this.filtroAccion()) &&
+        (!q || [a.usuario, a.correo, a.donde, a.resumen, ...a.detalles.map((d) => d.valor)].join(' ').toLowerCase().includes(q)),
     );
   });
 
@@ -141,7 +161,7 @@ export class Actividad {
   async cargar() {
     this.cargando.set(true);
     try {
-      this.registros.set(await this.api.get<Registro[]>('auditoria?limite=300'));
+      this.registros.set(await this.api.get<ActividadVisible[]>('auditoria?limite=300'));
     } catch (e) {
       this.notif.error(mensajeError(e));
     } finally {
@@ -149,40 +169,25 @@ export class Actividad {
     }
   }
 
-  accion(a: unknown) {
-    return ACCIONES[String(a)] ?? { etiqueta: String(a), color: 'gris' };
-  }
-
-  coleccion(c: unknown) {
-    return COLECCIONES[String(c)] ?? String(c ?? '');
-  }
-
-  /** Lo más reconocible del registro afectado (nombre, concepto, monto…). */
-  resumen(a: Registro): string {
-    const d = (a['datos'] ?? {}) as Record<string, unknown>;
-    const nombre = d['nombre'] ?? d['titulo'] ?? d['concepto'] ?? d['cliente'] ?? d['producto'] ?? d['empresa'] ?? d['email'] ?? a['docId'];
-    const monto = d['monto'] ?? d['total'];
-    return [nombre, monto !== undefined ? `(${monto})` : '', d['fecha'] ?? ''].filter(Boolean).join(' ');
+  accion(a: string) {
+    return ACCIONES[a] ?? { etiqueta: 'Otra acción', color: 'gris' };
   }
 
   fechaHora(iso: unknown) {
     return iso ? new Date(String(iso)).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' }) : '';
   }
 
-  json(v: unknown) {
-    return JSON.stringify(v, null, 2);
-  }
-
   exportar() {
     descargarCSV('actividad.csv', [
-      ['Fecha', 'Usuario', 'Acción', 'Dónde', 'Detalle', 'IP'],
+      ['Fecha', 'Usuario', 'Correo', 'Acción', 'Dónde', 'Resumen', 'Detalle'],
       ...this.filtrados().map((a) => [
-        this.fechaHora(a['fecha']),
-        String(a['usuario'] ?? ''),
-        this.accion(a['accion']).etiqueta,
-        this.coleccion(a['coleccion']),
-        String(a['descripcion'] || this.resumen(a)),
-        String(a['ip'] ?? ''),
+        this.fechaHora(a.fecha),
+        a.usuario,
+        a.correo,
+        this.accion(a.accion).etiqueta,
+        a.donde,
+        a.resumen,
+        a.detalles.map((d) => `${d.etiqueta}: ${d.valor.replaceAll('\n', ', ')}`).join('; '),
       ]),
     ]);
   }

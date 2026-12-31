@@ -10,7 +10,7 @@ import { contexto, requiere, requiereAdmin, tienePermiso, type Acceso } from '..
 // ───────── Ayudantes de validación ─────────
 const texto = (max = 200) => z.string().trim().max(max).optional().default('');
 const requerido = (max = 200) => z.string().trim().min(1, 'Requerido').max(max);
-const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida (AAAA-MM-DD)');
+const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida');
 const fechaOpcional = z.union([fecha, z.literal('')]).optional().default('');
 const hora = z.union([z.string().regex(/^\d{2}:\d{2}$/, 'Hora inválida'), z.literal('')]).optional().default('');
 const numero = z.coerce.number().min(0, 'No puede ser negativo').optional().default(0);

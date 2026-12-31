@@ -2,6 +2,7 @@ import { Router, type Request } from 'express';
 import { FieldValue, type DocumentData } from 'firebase-admin/firestore';
 import type { ZodType } from 'zod';
 import { auditar } from './auditoria';
+import { conAutor, conAutores } from './cuentas';
 import { HttpError } from './errores';
 import { db } from './firebase';
 import { requiere, type Acceso } from './permisos';
@@ -66,7 +67,7 @@ export function crearCrud(op: OpcionesCrud): Router {
       const campo = op.campoFecha;
       items.sort((a, b) => String((b as Record<string, unknown>)[campo] ?? '').localeCompare(String((a as Record<string, unknown>)[campo] ?? '')));
     }
-    res.json(items);
+    res.json(await conAutores(items));
   });
 
   router.get('/:id', requiere(op.leer), async (req, res) => {
@@ -75,7 +76,7 @@ export function crearCrud(op: OpcionesCrud): Router {
     const item = aObjeto(doc.id, doc.data()!);
     const filtro = op.alcance ? await op.alcance(req) : null;
     if (filtro && !filtro(item)) throw new HttpError(404, 'No encontrado');
-    res.json(item);
+    res.json(await conAutor(item));
   });
 
   router.post('/', requiere(op.escribir), async (req, res) => {
@@ -88,7 +89,7 @@ export function crearCrud(op: OpcionesCrud): Router {
       actualizadoEn: FieldValue.serverTimestamp(),
     });
     const doc = await ref.get();
-    res.status(201).json(aObjeto(doc.id, doc.data()!));
+    res.status(201).json(await conAutor(aObjeto(doc.id, doc.data()!)));
   });
 
   router.put('/:id', requiere(op.editar ?? op.escribir), async (req, res) => {
@@ -106,7 +107,7 @@ export function crearCrud(op: OpcionesCrud): Router {
       { merge: true },
     );
     const doc = await ref.get();
-    res.json(aObjeto(doc.id, doc.data()!));
+    res.json(await conAutor(aObjeto(doc.id, doc.data()!)));
   });
 
   router.delete('/:id', requiere(op.borrar), async (req, res) => {

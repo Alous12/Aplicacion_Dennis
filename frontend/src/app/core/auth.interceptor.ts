@@ -3,6 +3,7 @@ import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
+import { MensajeUsuario } from './utilidades';
 
 /** Adjunta el JWT a cada llamada a la API y cierra sesión si el servidor responde 401. */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
@@ -24,11 +25,14 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 export function mensajeError(err: unknown): string {
   if (err instanceof HttpErrorResponse) {
     if (err.status === 0) return 'No hay conexión con el servidor';
-    return err.error?.mensaje ?? `Error ${err.status}`;
+    return err.error?.mensaje ?? 'No se pudo completar la acción. Inténtalo de nuevo en un momento.';
   }
   const codigo = (err as { code?: string })?.code;
   if (codigo === 'auth/popup-closed-by-user' || codigo === 'auth/cancelled-popup-request') return 'Inicio con Google cancelado';
   if (codigo === 'auth/popup-blocked') return 'El navegador bloqueó la ventana de Google';
-  if (codigo === 'auth/unauthorized-domain') return 'Este dominio no está autorizado en Firebase Authentication';
-  return (err as Error)?.message ?? 'Ocurrió un error inesperado';
+  if (codigo === 'auth/unauthorized-domain') return 'El ingreso con Google no está habilitado en esta dirección. Avisa al administrador.';
+  if (err instanceof MensajeUsuario) return err.message;
+  // Lo técnico queda en la consola; a la persona se le muestra algo que entienda.
+  console.error(err);
+  return 'Ocurrió un error inesperado. Inténtalo de nuevo.';
 }
