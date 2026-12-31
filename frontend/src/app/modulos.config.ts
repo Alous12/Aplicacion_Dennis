@@ -429,23 +429,10 @@ const CONTEO_CERRADO: ConfigCrud['bloqueado'] = {
   motivo: 'El conteo ya está verificado. El administrador puede reabrirlo en Reportes.',
 };
 
+/** Se escriben una sola vez, al confirmar el conteo en Reportes: aquí solo se ven en la tabla, no en el formulario. */
 const CAMPOS_CONTEO: Campo[] = [
-  {
-    clave: 'contador',
-    etiqueta: 'Nombre de quien contó',
-    etiquetaTabla: 'Contó',
-    tipo: 'texto',
-    enTabla: true,
-    ayuda: 'Opcional: también se escribe al confirmar el conteo en Reportes.',
-  },
-  {
-    clave: 'testigo',
-    etiqueta: 'Nombre del testigo',
-    etiquetaTabla: 'Testigo',
-    tipo: 'texto',
-    enTabla: true,
-    ayuda: 'Persona que acompañó el conteo.',
-  },
+  { clave: 'contador', etiqueta: 'Nombre de quien contó', etiquetaTabla: 'Contó', tipo: 'texto', enTabla: true, visibleSi: () => false },
+  { clave: 'testigo', etiqueta: 'Nombre del testigo', etiquetaTabla: 'Testigo', tipo: 'texto', enTabla: true, visibleSi: () => false },
 ];
 
 export const INGRESOS: ConfigCrud = {
