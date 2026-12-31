@@ -4,7 +4,7 @@ import { NotificacionesService } from '../core/notificaciones.service';
 @Component({
   selector: 'app-avisos',
   template: `
-    <div class="avisos" aria-live="polite">
+    <div class="avisos no-imprimir" aria-live="polite">
       @for (a of notif.avisos(); track a.id) {
         <div class="aviso" [class]="a.tipo" [attr.role]="a.tipo === 'error' ? 'alert' : 'status'" (click)="notif.cerrar(a.id)">
           <span class="icono">{{ a.tipo === 'exito' ? 'check_circle' : a.tipo === 'error' ? 'error' : 'info' }}</span>

@@ -31,7 +31,15 @@ interface Grupo {
   testigo: string;
 }
 
+/** Tarjeta completa para imprimir. */
+export interface ConteoImpreso {
+  ids: string[];
+  fecha: string;
+  nombre: string;
+}
+
 interface Conteo {
+  impreso: ConteoImpreso;
   titulo: string;
   ids: string[];
   total: number;
@@ -93,8 +101,13 @@ function agrupar(lista: Registro[], etiqueta: (r: Registro) => string): Suma[] {
             <span class="texto-2">Contó: {{ g.contador || '—' }} · Testigo: {{ g.testigo || '—' }}</span>
             @if (!g.verificado) {
               <button class="btn btn-primario" type="button" (click)="abrirConteo(g)">Confirmar conteo</button>
-            } @else if (auth.esAdmin()) {
-              <button class="btn" type="button" [disabled]="ocupado()" (click)="reabrir(g)"><span class="icono">lock_open</span> Reabrir conteo</button>
+            } @else {
+              <span class="acciones">
+                @if (auth.esAdmin()) {
+                  <button class="btn" type="button" [disabled]="ocupado()" (click)="reabrir(g)"><span class="icono">lock_open</span> Reabrir conteo</button>
+                }
+                <button class="btn" type="button" (click)="imprimir.emit(impresoDe(g))"><span class="icono">print</span> Imprimir conteo</button>
+              </span>
             }
           </footer>
         }
@@ -299,6 +312,10 @@ export class DetalleConteo {
   readonly eventos = input<Registro[]>([]);
   /** Se confirmó, editó o anuló algo: hay que volver a leer los ingresos. */
   readonly cambio = output<void>();
+  /** Se confirmó el conteo de una tarjeta: hay que actualizar los ingresos e imprimirla. */
+  readonly confirmado = output<ConteoImpreso>();
+  /** Volver a imprimir una tarjeta ya verificada. */
+  readonly imprimir = output<ConteoImpreso>();
 
   readonly moneda = moneda;
   readonly campos = INGRESOS.campos;
@@ -381,6 +398,11 @@ export class DetalleConteo {
     });
   }
 
+  impresoDe(g: Grupo): ConteoImpreso {
+    const completo = this.porServicio().get(g.clave) ?? g.registros;
+    return { ids: completo.map((r) => r.id), fecha: String(completo[0]['fecha']), nombre: g.titulo.slice(g.titulo.indexOf(' · ') + 3) };
+  }
+
   abrirConteo(g: Grupo) {
     const completo = this.porServicio().get(g.clave) ?? g.registros;
     const pendientes = completo.filter((r) => !r['verificado']);
@@ -392,6 +414,7 @@ export class DetalleConteo {
     this.contador.set(String(pendientes.find((r) => r['contador'])?.['contador'] ?? ''));
     this.testigo.set(String(pendientes.find((r) => r['testigo'])?.['testigo'] ?? ''));
     this.conteo.set({
+      impreso: this.impresoDe(g),
       titulo: g.titulo,
       ids: pendientes.map((r) => r.id),
       total: sumar(pendientes),
@@ -407,12 +430,16 @@ export class DetalleConteo {
     await this.enviar(async () => {
       try {
         await this.api.post('ingresos/confirmar-conteo', { ids: c.ids, total: c.total, contador: this.contador(), testigo: this.testigo() });
-        this.notif.exito('Conteo verificado');
-      } finally {
-        // También si falla: puede que los ingresos hayan cambiado y haya que ver el total nuevo.
-        this.conteo.set(null);
+      } catch (e) {
+        // Puede que los ingresos hayan cambiado: se muestra el total nuevo.
         this.refrescar();
+        throw e;
+      } finally {
+        this.conteo.set(null);
       }
+      this.notif.exito('Conteo verificado');
+      this.api.invalidar('ingresos');
+      this.confirmado.emit(c.impreso);
     });
   }
 

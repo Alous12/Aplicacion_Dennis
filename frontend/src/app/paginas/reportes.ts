@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { ApplicationRef, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { mensajeError } from '../core/auth.interceptor';
 import { AuthService } from '../core/auth.service';
@@ -7,7 +7,7 @@ import { ApiService } from '../core/api.service';
 import type { Opcion, Registro } from '../core/modelos';
 import { NotificacionesService } from '../core/notificaciones.service';
 import { deISO, descargarCSV, fechaCorta, fechaLarga, hoy, MESES, moneda, primerDiaMes, ultimoDiaMes } from '../core/utilidades';
-import { DetalleConteo } from './detalle-conteo';
+import { DetalleConteo, type ConteoImpreso } from './detalle-conteo';
 import { CATEGORIA_EGRESO, METODO_PAGO, ORIGEN_INGRESO, textoOrigen, textoTipo } from '../modulos.config';
 
 interface Fila {
@@ -215,6 +215,8 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
                 [celulas]="celulas()"
                 [eventos]="eventos()"
                 (cambio)="recargarIngresos()"
+                (confirmado)="alConfirmar($event)"
+                (imprimir)="imprimirConteo($event)"
               />
               <div class="fila-texto total"><span>Total ({{ ingresosDetalle().length }})</span><strong>{{ moneda(totalDetalle()) }}</strong></div>
             }
@@ -261,31 +263,36 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
             }
             <div>
               <div class="rep-iglesia">{{ config.nombre() }}</div>
-              <h1>{{ origen() ? 'Reporte de ofrendas, diezmos e ingresos' : 'Reporte financiero' }}</h1>
-              <div>Periodo: <strong>{{ periodoTexto() }}</strong>{{ metodo() ? ' · Solo pagos con ' + nombreMetodo(metodo()) : '' }}</div>
-              @if (origen()) {
+              <h1>{{ origen() || conteo() ? 'Reporte de ofrendas, diezmos e ingresos' : 'Reporte financiero' }}</h1>
+              @if (conteo(); as c) {
+                <div>Fecha: <strong>{{ fechaLarga(c.fecha) }}</strong></div>
+                <div>Origen: <strong>{{ c.nombre }}</strong></div>
+              } @else {
+                <div>Periodo: <strong>{{ periodoTexto() }}</strong>{{ metodo() ? ' · Solo pagos con ' + nombreMetodo(metodo()) : '' }}</div>
+              }
+              @if (origen() && !conteo()) {
                 <div>Origen: <strong>{{ nombreOrigen(origen()) }}</strong></div>
               }
               <div class="rep-gris">Generado el {{ fechaLarga(hoy()) }}{{ auth.usuario()?.nombre ? ' por ' + auth.usuario()?.nombre : '' }}</div>
             </div>
           </header>
 
-          @if (origen()) {
+          @if (origen() || conteo()) {
             <h2>Resumen</h2>
             <table class="rep-tabla rep-resumen">
               <tbody>
-                @for (f of detallePorMetodo(); track f.clave) {
+                @for (f of impresoPorMetodo(); track f.clave) {
                   <tr><td>{{ f.etiqueta }}</td><td class="num">{{ moneda(f.monto) }}</td></tr>
                 }
-                <tr class="rep-total"><td>Total recibido ({{ ingresosDetalle().length }} registros)</td><td class="num">{{ moneda(totalDetalle()) }}</td></tr>
+                <tr class="rep-total"><td>Total recibido ({{ impresos().length }} registros)</td><td class="num">{{ moneda(totalImpreso()) }}</td></tr>
               </tbody>
             </table>
 
-            @if (detallePorTipo().length) {
+            @if (impresoPorTipo().length) {
               <h2>Por tipo</h2>
               <table class="rep-tabla rep-resumen">
                 <tbody>
-                  @for (f of detallePorTipo(); track f.clave) {
+                  @for (f of impresoPorTipo(); track f.clave) {
                     <tr><td>{{ f.etiqueta }}</td><td class="num">{{ moneda(f.monto) }}</td></tr>
                   }
                 </tbody>
@@ -293,7 +300,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
             }
 
             <h2>Detalle del conteo</h2>
-            @if (!ingresosDetalle().length) {
+            @if (!impresos().length) {
               <p class="rep-gris">Sin ingresos de este origen en el periodo.</p>
             } @else {
               <table class="rep-tabla">
@@ -301,7 +308,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
                   <tr><th>Fecha</th><th>N.º</th><th>Tipo</th><th>Origen</th><th>Método</th><th>Contó</th><th>Testigo</th><th class="num">Monto</th></tr>
                 </thead>
                 <tbody>
-                  @for (r of ingresosDetalle(); track r.id) {
+                  @for (r of impresos(); track r.id) {
                     <tr>
                       <td>{{ fechaCorta(r['fecha']) }}</td>
                       <td>{{ r['numeroRecibo'] ?? '—' }}</td>
@@ -313,7 +320,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
                       <td class="num">{{ moneda(r['monto']) }}</td>
                     </tr>
                   }
-                  <tr class="rep-total"><td colspan="7">Total</td><td class="num">{{ moneda(totalDetalle()) }}</td></tr>
+                  <tr class="rep-total"><td colspan="7">Total</td><td class="num">{{ moneda(totalImpreso()) }}</td></tr>
                 </tbody>
               </table>
             }
@@ -442,8 +449,8 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
 
           }
 
-          @if (ingresosDetalle().length) {
-            <p class="rep-gris">Conteo verificado: {{ verificadosDetalle() }} de {{ ingresosDetalle().length }} registros.</p>
+          @if (impresos().length) {
+            <p class="rep-gris">Conteo verificado: {{ verificadosImpresos() }} de {{ impresos().length }} registros.</p>
           }
 
           <footer class="rep-firmas">
@@ -646,6 +653,7 @@ function rangoDe(a: Atajo): { desde: string; hasta: string } {
   `,
 })
 export class Reportes {
+  private app = inject(ApplicationRef);
   private api = inject(ApiService);
   private notif = inject(NotificacionesService);
 
@@ -786,10 +794,19 @@ export class Reportes {
   /** Sin filtros de método ni origen: el conteo siempre se confirma completo. */
   readonly todosLosIngresos = computed(() => this.datos().ingresos);
   readonly celulas = computed(() => this.datos().celulas);
-  readonly verificadosDetalle = computed(() => this.ingresosDetalle().filter((r) => r['verificado']).length);
+  /** Tarjeta que se está imprimiendo sola (al confirmar su conteo); null = se imprime lo filtrado. */
+  readonly conteo = signal<ConteoImpreso | null>(null);
+  /** Ingresos del reporte impreso: los de la tarjeta (sin filtros) o los del detalle en pantalla. */
+  readonly impresos = computed(() => {
+    const c = this.conteo();
+    return c ? this.ingresosDe(c) : this.ingresosDetalle();
+  });
+  readonly totalImpreso = computed(() => sumar(this.impresos(), 'monto'));
+  readonly impresoPorMetodo = computed(() => agrupar(this.impresos(), 'metodo', 'monto', (v) => this.nombreMetodo(v)));
+  readonly impresoPorTipo = computed(() => this.agruparPorTipo(this.impresos()));
+  readonly verificadosImpresos = computed(() => this.impresos().filter((r) => r['verificado']).length);
   readonly totalDetalle = computed(() => sumar(this.ingresosDetalle(), 'monto'));
   readonly detallePorMetodo = computed(() => agrupar(this.ingresosDetalle(), 'metodo', 'monto', (v) => this.nombreMetodo(v)));
-  readonly detallePorTipo = computed(() => this.agruparPorTipo(this.ingresosDetalle()));
 
   readonly ventasPorMetodo = computed(() => agrupar(this.ventas(), 'metodoPago', 'total', (v) => this.nombreMetodo(v)));
 
@@ -947,12 +964,39 @@ export class Reportes {
 
   /** Imprime el reporte (no la pantalla). El título sugiere el nombre del PDF. */
   imprimir() {
-    const titulo = document.title;
-    document.title = this.origen()
+    this.conteo.set(null);
+    this.lanzarImpresion(this.origen()
       ? `Ingresos ${this.nombreOrigen(this.origen())} - ${this.periodoTexto()}`
-      : `Reporte financiero - ${this.periodoTexto()}`;
+      : `Reporte financiero - ${this.periodoTexto()}`);
+  }
+
+  /** Conteo confirmado: trae los datos ya verificados e imprime solo esa tarjeta. */
+  async alConfirmar(c: ConteoImpreso) {
+    await this.recargarIngresos();
+    const lista = this.ingresosDe(c);
+    // Si no se pudieron actualizar los datos no se imprime un reporte sin verificar (queda el botón de la tarjeta).
+    if (lista.length === c.ids.length && lista.every((r) => r['verificado'])) this.imprimirConteo(c);
+  }
+
+  imprimirConteo(c: ConteoImpreso) {
+    this.conteo.set(c);
+    this.lanzarImpresion(`Conteo ${c.nombre} - ${fechaCorta(c.fecha)}`);
+  }
+
+  private ingresosDe(c: ConteoImpreso) {
+    return this.todosLosIngresos().filter((r) => c.ids.includes(r.id));
+  }
+
+  private lanzarImpresion(nombre: string) {
+    const titulo = document.title;
+    // En algunos teléfonos print() no espera: se restaura cuando el navegador avisa que terminó.
+    window.addEventListener('afterprint', () => {
+      document.title = titulo;
+      this.conteo.set(null);
+    }, { once: true });
+    document.title = nombre;
+    this.app.tick(); // el reporte debe estar dibujado antes de imprimir
     window.print();
-    document.title = titulo;
   }
 
   exportar() {
