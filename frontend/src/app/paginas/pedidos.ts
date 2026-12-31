@@ -378,10 +378,35 @@ export class Pedidos {
     return this.auth.puede('ventas') || p['creadoPor'] === this.auth.usuario()?.email;
   }
 
+  /** Abre WhatsApp con el detalle del pedido: productos, precios, total, si falta pagar y la entrega. */
   whatsapp(p: Registro) {
-    const numero = String(p['telefono'] ?? '').replace(/\D/g, '');
-    const texto = `Hola ${p['cliente']}, tu pedido (${moneda(p['total'])}) está ${this.estado(p['estado']).etiqueta.toLowerCase()}.`;
-    return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
+    const digitos = String(p['telefono'] ?? '').replace(/\D/g, '');
+    // WhatsApp necesita el código del país: los celulares de Bolivia se anotan con 8 dígitos.
+    const numero = digitos.length === 8 ? `591${digitos}` : digitos;
+    return `https://wa.me/${numero}?text=${encodeURIComponent(this.mensajePedido(p))}`;
+  }
+
+  private mensajePedido(p: Registro): string {
+    const total = moneda(p['total']);
+    const cancelado = p['estado'] === 'cancelado';
+    const productos = this.items(p).map((it) =>
+      it.cantidad > 1
+        ? `• ${it.cantidad} × ${it.producto} (${moneda(it.precioUnitario)} c/u): ${moneda(it.total)}`
+        : `• 1 × ${it.producto}: ${moneda(it.total)}`,
+    );
+    const lineas = [
+      `Hola ${p['cliente']}, este es el detalle de tu pedido:`,
+      '',
+      ...productos,
+      '',
+      cancelado || p['pagado'] ? `*Total: ${total}*` : `*Total a pagar: ${total}*`,
+      ...(cancelado ? [] : [`Pago: ${p['pagado'] ? 'ya está pagado' : 'pendiente'}`]),
+      `Estado: ${this.estado(p['estado']).etiqueta}`,
+      ...(p['fechaEntrega'] && !cancelado ? [`Fecha de entrega: ${fechaCorta(p['fechaEntrega'])}`] : []),
+      '',
+      '¡Gracias!',
+    ];
+    return lineas.join('\n').replace(/\u00a0/g, ' ');
   }
 
   cantidad(id: string) {
